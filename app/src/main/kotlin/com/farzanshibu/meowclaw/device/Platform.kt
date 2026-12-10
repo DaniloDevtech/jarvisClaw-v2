@@ -21,6 +21,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.farzanshibu.meowclaw.R
 import com.farzanshibu.meowclaw.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -203,92 +208,58 @@ class Speaker(context: Context) {
  * to [onUtterance]. Paused while the agent itself speaks so it doesn't hear
  * its own replies. Recognition needs the main thread; every entry point posts to it.
  */
-class HandsFreeVoice(private val context: Context, private val onUtterance: (String) -> Unit) {
-    private val main = Handler(Looper.getMainLooper())
+class HandsFreeVoice(
+    private val context: Context, 
+    private val onUtterance: (String) -> Unit,
+    private val whistleEngine: com.farzanshibu.meowclaw.llm.cactus.WhistleEngine
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val activeFlow = MutableStateFlow(false)
     val active: StateFlow<Boolean> = activeFlow.asStateFlow()
     val isActive: Boolean get() = activeFlow.value
 
-    private var recognizer: SpeechRecognizer? = null
+    private var listenJob: Job? = null
     private var paused = false
-    private var errorStreak = 0
 
-    val isAvailable: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
+    val isAvailable: Boolean get() = true // Our Cactus STT is always available
 
     fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED
+            PackageManager.PERMISSION_GRANTED
 
-    fun start() = main.post {
-        if (activeFlow.value || !hasPermission()) return@post
+    fun start() {
+        if (activeFlow.value || !hasPermission()) return
         activeFlow.value = true
-        errorStreak = 0
-        listen()
+        listenLoop()
     }
 
-    fun stop() = main.post {
+    fun stop() {
         activeFlow.value = false
-        release()
+        listenJob?.cancel()
     }
 
     fun toggle() = if (activeFlow.value) stop() else start()
 
-    fun pause(pause: Boolean) = main.post {
+    fun pause(pause: Boolean) {
         paused = pause
-        if (pause) release() else listen()
-    }
-
-    private fun listen() {
-        if (!activeFlow.value || paused || recognizer != null) return
-        val sr = SpeechRecognizer.createSpeechRecognizer(context)
-        recognizer = sr
-        sr.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(results: Bundle) {
-                if (recognizer !== sr) return
-                errorStreak = 0
-                results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    ?.takeIf { it.isNotBlank() }?.let(onUtterance)
-                restart(0)
-            }
-
-            override fun onError(error: Int) {
-                if (recognizer !== sr) return
-                when (error) {
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-                        activeFlow.value = false
-                        release()
-                    }
-                    // Silence: just listen again.
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> restart(100)
-                    // Busy, network or client trouble: back off so we don't spin.
-                    else -> restart(500L shl minOf(errorStreak++, 4))
-                }
-            }
-
-            override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
-            override fun onPartialResults(partialResults: Bundle?) = Unit
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-        sr.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false),
-        )
-    }
-
-    private fun restart(delayMs: Long) {
-        release()
-        main.postDelayed(::listen, delayMs)
-    }
-
-    private fun release() {
-        recognizer?.run {
-            cancel()
-            destroy()
+        if (pause) {
+            listenJob?.cancel()
+        } else if (activeFlow.value) {
+            listenLoop()
         }
-        recognizer = null
+    }
+
+    private fun listenLoop() {
+        if (!activeFlow.value || paused) return
+        listenJob?.cancel()
+        listenJob = scope.launch {
+            while (activeFlow.value && !paused) {
+                // This calls our new on-device Cactus Whistle model
+                val text = whistleEngine.listenAndTranscribe()
+                if (!text.isNullOrBlank()) {
+                    onUtterance(text)
+                }
+                delay(500) // Small gap between listens
+            }
+        }
     }
 }
