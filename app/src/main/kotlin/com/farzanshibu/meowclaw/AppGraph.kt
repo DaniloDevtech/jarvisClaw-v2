@@ -1,11 +1,11 @@
 package com.farzanshibu.meowclaw
-import com.farzanshibu.meowclaw.agent.MemoryManager
-import com.farzanshibu.meowclaw.llm.cactus.WhistleEngine
+
 import android.app.Application
 import android.content.Context
 import com.farzanshibu.meowclaw.agent.ActionHandler
 import com.farzanshibu.meowclaw.agent.AgentBrain
 import com.farzanshibu.meowclaw.agent.AgentController
+import com.farzanshibu.meowclaw.agent.MemoryManager
 import com.farzanshibu.meowclaw.agent.ScreenReader
 import com.farzanshibu.meowclaw.agent.StepExecutor
 import com.farzanshibu.meowclaw.agent.TaskExecutor
@@ -29,6 +29,7 @@ import com.farzanshibu.meowclaw.llm.LlmClient
 import com.farzanshibu.meowclaw.llm.cactus.LocalLlm
 import com.farzanshibu.meowclaw.llm.cactus.LocalModel
 import com.farzanshibu.meowclaw.llm.cactus.LocalModelManager
+import com.farzanshibu.meowclaw.llm.cactus.WhistleEngine
 import com.farzanshibu.meowclaw.llm.needle.IntentRouter
 import com.farzanshibu.meowclaw.llm.needle.NeedleEngine
 import com.farzanshibu.meowclaw.service.AgentService
@@ -51,50 +52,52 @@ class AppGraph(val context: Context) {
     val chatHistory = ChatHistoryStore(context)
     val taskHistory = TaskHistoryStore(context)
     val skills = SkillMemory(context)
+    
+    // --- JARVIS SOUL (MEMORY) ---
+    val memory = MemoryManager(context)
 
-// ADD THIS LINE:
-    val memory = MemoryManager(context) 
     val apps = AppLauncher(context)
     val contacts = ContactsRepository(context)
     val communication = Communication(context, contacts)
     val alarms = AlarmControl(context)
     val system = SystemControl(context)
     val shell = ShizukuShell()
+    val notifier = Notifier(context)
+    val liveStatus = LiveStatus()
+    val notifications = NotificationTools(context)
+    val toaster = Toaster(context)
+    val speaker by lazy { Speaker(context).also { it.onSpeaking = handsFree::pause } }
+
+    val input = InputController(context, shell)
+    val screen = ScreenReader()
+
+    val llm = LlmClient { settings.current }
+    val localModels = LocalModelManager(context)
+    val localLlm = LocalLlm(context, localModels)
     
+    // --- JARVIS EARS (WHISTLE) ---
+    val whistle = WhistleEngine(localLlm, localModels) 
+    
+    val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
+    val needle = NeedleEngine(context)
+    val router = IntentRouter(needle)
+
+    val steps = StepExecutor(this)
+    val taskExecutor = TaskExecutor(this)
+    val actions = ActionHandler(this)
+    val brain = AgentBrain(this)
+    val controller = AgentController(this)
+    
+    // --- JARVIS VOICE INTEGRATION ---
+    val handsFree = HandsFreeVoice(context, { controller.send(it) }, whistle)
+    val updater = AppUpdater(context)
+
     /**
      * Deletes one on-device model, or all of them when [model] is null. The
      * runtime is unloaded first so no weights stay mapped from deleted files.
      */
     suspend fun deleteLocalModels(model: LocalModel? = null) {
-        if (model == null |val notifier = Notifier(context)
-val liveStatus = LiveStatus()
-val notifications = NotificationTools(context)
-val toaster = Toaster(context)
-val speaker by lazy { Speaker(context).also { it.onSpeaking = handsFree::pause } }
-
-// THESE TWO LINES MUST BE HERE:
-val input = InputController(context, shell)
-val screen = ScreenReader()
-
-val llm = LlmClient { settings.current }
-val localModels = LocalModelManager(context)
-val localLlm = LocalLlm(context, localModels)
-
-val whistle = com.farzanshibu.meowclaw.llm.cactus.WhistleEngine(localLlm, localModels) 
-
-val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
-val needle = NeedleEngine(context)
-val router = IntentRouter(needle)
-
-val steps = StepExecutor(this)
-val taskExecutor = TaskExecutor(this)
-val actions = ActionHandler(this)
-val brain = AgentBrain(this)
-val controller = AgentController(this)
-
-val handsFree = HandsFreeVoice(context, { controller.send(it) }, whistle)
-val updater = AppUpdater(context)
-// --- CHECK ABOVE THIS LINE ---| localLlm.loadedModel == model) localLlm.unload()
+        if (model == null || localLlm.loadedModel == model) localLlm.unload()
         if (model == null) localModels.deleteAll() else localModels.delete(model)
         if (model == null || settings.current.localModelId == model.id) settings.update { it.copy(localModelId = "") }
     }
