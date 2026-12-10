@@ -60,23 +60,26 @@ class AppGraph(val context: Context) {
     val alarms = AlarmControl(context)
     val system = SystemControl(context)
     val shell = ShizukuShell()
-    val notifier = Notifier(context)
-    val liveStatus = LiveStatus()
-    val notifications = NotificationTools(context)
-    val toaster = Toaster(context)
-    val speaker by lazy { Speaker(context).also { it.onSpeaking = handsFree::pause } }
+    
+    /**
+     * Deletes one on-device model, or all of them when [model] is null. The
+     * runtime is unloaded first so no weights stay mapped from deleted files.
+     */
+    suspend fun deleteLocalModels(model: LocalModel? = null) {
+        if (model == null |val notifier = Notifier(context)
+val liveStatus = LiveStatus()
+val notifications = NotificationTools(context)
+val toaster = Toaster(context)
+val speaker by lazy { Speaker(context).also { it.onSpeaking = handsFree::pause } }
 
-    val input = InputController(context, shell)
-    val screen = ScreenReader()
-
-    val input = InputController(context, shell)
+// --- CHECK BELOW THIS LINE ---
+val input = InputController(context, shell)
 val screen = ScreenReader()
 
 val llm = LlmClient { settings.current }
 val localModels = LocalModelManager(context)
 val localLlm = LocalLlm(context, localModels)
 
-// 1. Whistle MUST be declared AFTER localLlm and localModels
 val whistle = com.farzanshibu.meowclaw.llm.cactus.WhistleEngine(localLlm, localModels) 
 
 val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
@@ -89,15 +92,9 @@ val actions = ActionHandler(this)
 val brain = AgentBrain(this)
 val controller = AgentController(this)
 
-// 2. handsFree MUST be declared AFTER whistle
 val handsFree = HandsFreeVoice(context, { controller.send(it) }, whistle)
 val updater = AppUpdater(context)
-    /**
-     * Deletes one on-device model, or all of them when [model] is null. The
-     * runtime is unloaded first so no weights stay mapped from deleted files.
-     */
-    suspend fun deleteLocalModels(model: LocalModel? = null) {
-        if (model == null || localLlm.loadedModel == model) localLlm.unload()
+// --- CHECK ABOVE THIS LINE ---| localLlm.loadedModel == model) localLlm.unload()
         if (model == null) localModels.deleteAll() else localModels.delete(model)
         if (model == null || settings.current.localModelId == model.id) settings.update { it.copy(localModelId = "") }
     }
