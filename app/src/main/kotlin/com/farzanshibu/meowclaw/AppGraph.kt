@@ -69,23 +69,29 @@ class AppGraph(val context: Context) {
     val input = InputController(context, shell)
     val screen = ScreenReader()
 
-    val llm = LlmClient { settings.current }
-    val whistle = WhistleEngine(localLlm, localModels)
-    val localModels = LocalModelManager(context)
-    val localLlm = LocalLlm(context, localModels)
-    val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
-    val needle = NeedleEngine(context)
-    val router = IntentRouter(needle)
+    val input = InputController(context, shell)
+val screen = ScreenReader()
 
-    val steps = StepExecutor(this)
-    val taskExecutor = TaskExecutor(this)
-    val actions = ActionHandler(this)
-    val brain = AgentBrain(this)
-    val controller = AgentController(this)
-    /** Continuous voice: new commands when idle, steering while a task runs. */
-    val handsFree = HandsFreeVoice(context, { controller.send(it) }, whistle)
-    val updater = AppUpdater(context)
+val llm = LlmClient { settings.current }
+val localModels = LocalModelManager(context)
+val localLlm = LocalLlm(context, localModels)
 
+// 1. Whistle MUST be declared AFTER localLlm and localModels
+val whistle = com.farzanshibu.meowclaw.llm.cactus.WhistleEngine(localLlm, localModels) 
+
+val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
+val needle = NeedleEngine(context)
+val router = IntentRouter(needle)
+
+val steps = StepExecutor(this)
+val taskExecutor = TaskExecutor(this)
+val actions = ActionHandler(this)
+val brain = AgentBrain(this)
+val controller = AgentController(this)
+
+// 2. handsFree MUST be declared AFTER whistle
+val handsFree = HandsFreeVoice(context, { controller.send(it) }, whistle)
+val updater = AppUpdater(context)
     /**
      * Deletes one on-device model, or all of them when [model] is null. The
      * runtime is unloaded first so no weights stay mapped from deleted files.
