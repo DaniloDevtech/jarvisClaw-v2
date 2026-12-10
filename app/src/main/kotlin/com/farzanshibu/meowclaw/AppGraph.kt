@@ -72,7 +72,7 @@ val notifications = NotificationTools(context)
 val toaster = Toaster(context)
 val speaker by lazy { Speaker(context).also { it.onSpeaking = handsFree::pause } }
 
-// --- CHECK BELOW THIS LINE ---
+// THESE TWO LINES MUST BE HERE:
 val input = InputController(context, shell)
 val screen = ScreenReader()
 
