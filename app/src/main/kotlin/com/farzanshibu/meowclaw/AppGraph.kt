@@ -1,5 +1,6 @@
 package com.farzanshibu.meowclaw
-
+import com.farzanshibu.meowclaw.agent.MemoryManager
+import com.farzanshibu.meowclaw.llm.cactus.WhistleEngine
 import android.app.Application
 import android.content.Context
 import com.farzanshibu.meowclaw.agent.ActionHandler
@@ -51,6 +52,8 @@ class AppGraph(val context: Context) {
     val taskHistory = TaskHistoryStore(context)
     val skills = SkillMemory(context)
 
+// ADD THIS LINE:
+    val memory = MemoryManager(context) 
     val apps = AppLauncher(context)
     val contacts = ContactsRepository(context)
     val communication = Communication(context, contacts)
@@ -67,6 +70,7 @@ class AppGraph(val context: Context) {
     val screen = ScreenReader()
 
     val llm = LlmClient { settings.current }
+    val whistle = WhistleEngine(localLlm, localModels)
     val localModels = LocalModelManager(context)
     val localLlm = LocalLlm(context, localModels)
     val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
@@ -79,7 +83,7 @@ class AppGraph(val context: Context) {
     val brain = AgentBrain(this)
     val controller = AgentController(this)
     /** Continuous voice: new commands when idle, steering while a task runs. */
-    val handsFree = HandsFreeVoice(context) { controller.send(it) }
+    val handsFree = HandsFreeVoice(context, { controller.send(it) }, whistle)
     val updater = AppUpdater(context)
 
     /**
