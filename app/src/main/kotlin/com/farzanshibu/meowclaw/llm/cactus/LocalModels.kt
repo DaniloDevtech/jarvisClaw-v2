@@ -46,6 +46,12 @@ data class LocalModel(
 object LocalModelCatalog {
     val models = listOf(
         LocalModel(
+            "whistle-stt", "Whistle STT", Runtime.V1, "whistle",
+            "main", "whistle.cact", 0, 
+            "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+            audio = true, note = "Ultra-fast on-device speech-to-text.",
+        ),
+        LocalModel(
             "gemma-4-e2b", "Gemma 4 E2B", Runtime.V2, "gemma-4-E2B-it",
             "b305fe22361c50a28b8705e0d13349e5a93999b9", "gemma-4-e2b-it-cq2.zip", 2_278_035_905,
             "d0cc5bb7e611ae793032f9c7ed1f71023a3ec96111c0e75e44bbfb0c52a4d160",
@@ -94,12 +100,6 @@ object LocalModelCatalog {
             "b3adcf299df8b0eac1a2224e8c90f910a1a88a719fb6f5211b14c7dc5e892e19",
             vision = true, note = "Tiny vision model. Quick screen descriptions.",
         ),
-       LocalModel(
-    "whistle-stt", "Whistle STT", Runtime.V1, "whistle",
-    "main", "whistle.cact", 0, // We will set the exact size below
-    "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
-    audio = true, note = "Ultra-fast on-device speech-to-text.",
-),
     )
 
     fun byId(id: String?) = models.firstOrNull { it.id == id }
@@ -221,16 +221,14 @@ class LocalModelManager(context: Context) {
                 }
             }
         }
-        // Temporarily skip size check for Whistle because we set size to 0
-if (model.sizeBytes > 0) {
-    check(zip.length() == model.sizeBytes) { "Incomplete download" }
-}
-
-// Strict SHA-256 check (this will guarantee the file is perfect)
-if (sha256(zip) != model.sha256) {
-    zip.delete()
-    error("Checksum mismatch — download corrupted")
-}
+        
+        if (model.sizeBytes > 0) {
+            check(zip.length() == model.sizeBytes) { "Incomplete download" }
+        }
+        
+        if (sha256(zip) != model.sha256) {
+            zip.delete()
+            error("Checksum mismatch — download corrupted")
         }
     }
 
