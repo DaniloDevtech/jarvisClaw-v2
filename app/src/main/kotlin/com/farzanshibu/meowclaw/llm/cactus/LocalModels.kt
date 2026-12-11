@@ -204,9 +204,11 @@ class LocalModelManager(context: Context) {
     fun usedBytes(): Long = listOf(root, cache).sumOf { dir -> dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
 
     /** Resumable download with SHA-256 verification. */
-    private suspend fun fetch(model: LocalModel, zip: File) {
-        val existing = if (zip.isFile) zip.length() else 0L
-        if (existing == model.sizeBytes && sha256(zip) == model.sha256) return
+  private suspend fun fetch(model: LocalModel, zip: File) {
+    // If the file exists AND perfectly matches the hash, skip downloading.
+    if (zip.isFile && sha256(zip) == model.sha256) return
+
+    val existing = if (zip.isFile) zip.length() else 0L
         val request = Request.Builder().url(model.url)
             .apply { if (existing in 1 until model.sizeBytes) header("Range", "bytes=$existing-") }
             .build()
