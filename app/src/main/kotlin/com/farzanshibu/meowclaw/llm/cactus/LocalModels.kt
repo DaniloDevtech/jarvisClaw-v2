@@ -47,7 +47,7 @@ object LocalModelCatalog {
     val models = listOf(
         LocalModel(
             "whistle-stt", "Whistle STT", Runtime.V1, "whistle",
-            "main", "whistle.cact", 16_900_000, // Fixed size from HuggingFace
+            "main", "whistle.cact", 0, // Fixed size from HuggingFace
             "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
             audio = true, note = "Ultra-fast on-device speech-to-text.",
         ),
