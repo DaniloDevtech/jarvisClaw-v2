@@ -47,7 +47,7 @@ object LocalModelCatalog {
     val models = listOf(
         LocalModel(
             "whistle-stt", "Whistle STT", Runtime.V1, "whistle",
-            "main", "whistle.cact", 0, 
+            "main", "whistle.cact", 16_900_000, // Fixed size from HuggingFace
             "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
             audio = true, note = "Ultra-fast on-device speech-to-text.",
         ),
@@ -152,14 +152,25 @@ class LocalModelManager(context: Context) {
                 cache.mkdirs()
                 fetch(model, zip)
                 set(model.id, ModelState.Extracting)
-                val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
-                unzip(zip, staging)
-                val bundle = promoteSingleRoot(staging)
-                check(File(bundle, "config.txt").isFile) { "Archive has no config.txt" }
+                
                 val target = dir(model)
                 target.deleteRecursively()
-                check(bundle.renameTo(target)) { "Could not install the model" }
-                staging.deleteRecursively()
+                target.mkdirs()
+                
+                // Check if it's a single CACT file instead of a ZIP archive
+                if (model.file.endsWith(".cact")) {
+                    if (!zip.renameTo(File(target, model.file))) {
+                        error("Could not move the CACT model to its target directory")
+                    }
+                } else {
+                    val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
+                    unzip(zip, staging)
+                    val bundle = promoteSingleRoot(staging)
+                    check(File(bundle, "config.txt").isFile) { "Archive has no config.txt" }
+                    check(bundle.renameTo(target)) { "Could not install the model" }
+                    staging.deleteRecursively()
+                }
+                
                 zip.delete()
                 set(model.id, ModelState.Ready)
             } catch (e: Exception) {
@@ -213,7 +224,7 @@ class LocalModelManager(context: Context) {
                         if (n < 0) break
                         output.write(buffer, 0, n)
                         written += n
-                        if (written - lastReport > 2_000_000) {
+                        if (written - lastReport > 2_000_000 && model.sizeBytes > 0) {
                             lastReport = written
                             set(model.id, ModelState.Downloading(written.toFloat() / model.sizeBytes))
                         }
