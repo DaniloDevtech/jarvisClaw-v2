@@ -120,7 +120,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
                 OnDeviceSection(settings)
                 ControlSection()
 
-                Section("Look", c.pink) {
+                 // ADD THIS LINE:
+                 VoiceSection() 
+
+                    Section("Look", c.pink) {
+                    // ...
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             Choice(mode.name, settings.theme == mode, c.pink, Modifier.weight(1f)) {
@@ -165,7 +169,36 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 }
-
+@Composable
+fun VoiceSection() {
+    val context = LocalContext.current
+    val g = context.graph
+    val c = Brutal.colors
+    val isListening by g.handsFree.active.collectAsStateWithLifecycle()
+    
+    Section("Jarvis Voice · Local Cactus", c.purple, "Hands-free listening powered by the Cactus Whistle model. No cloud, no internet.") {
+        SwitchRow(
+            "Hands-Free Mode", 
+            if (isListening) "Listening for commands..." else "Microphone is off", 
+            isListening
+        ) { on ->
+            if (on) {
+                if (g.handsFree.hasPermission()) {
+                    g.handsFree.start()
+                } else {
+                    g.toaster.show("Microphone permission required!")
+                }
+            } else {
+                g.handsFree.stop()
+            }
+        }
+        
+        Text(
+            "Make sure you have downloaded the 'Whistle STT' model in the Brain section to use voice.",
+            fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+}
 @Composable
 fun ScreenHeader(title: String, accent: Color, onBack: (() -> Unit)?, trailing: @Composable (() -> Unit)? = null) {
     val c = Brutal.colors
