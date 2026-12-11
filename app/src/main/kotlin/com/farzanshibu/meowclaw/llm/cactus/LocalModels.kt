@@ -94,12 +94,12 @@ object LocalModelCatalog {
             "b3adcf299df8b0eac1a2224e8c90f910a1a88a719fb6f5211b14c7dc5e892e19",
             vision = true, note = "Tiny vision model. Quick screen descriptions.",
         ),
-        LocalModel(
+       LocalModel(
     "whistle-stt", "Whistle STT", Runtime.V1, "whistle",
-    "main", "whistle.cact", 16_900_000,
-    "dummy_hash_for_now_we_will_fix_later",
+    "main", "whistle.cact", 16_900_000, // We will set the exact size below
+    "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
     audio = true, note = "Ultra-fast on-device speech-to-text.",
-        ),
+),
     )
 
     fun byId(id: String?) = models.firstOrNull { it.id == id }
