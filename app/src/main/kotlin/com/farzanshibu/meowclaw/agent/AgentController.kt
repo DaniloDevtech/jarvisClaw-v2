@@ -128,8 +128,9 @@ class AgentController(private val graph: AppGraph) {
                             dropPlaceholder()
                             append(ChatMessage("assistant", outcome.text, source = outcome.source, latencyMs = outcome.latencyMs))
                         }
-                        if (outcome.source == ReplySource.LLM || outcome.source == ReplySource.LOCAL) graph.speaker.speak(outcome.text)
-                    }
+                        if ((outcome.source == ReplySource.LLM || outcome.source == ReplySource.LOCAL) && graph.settings.current.speakReplies) {
+    graph.speaker.speak(outcome.text)
+}
                     is BrainOutcome.Acted -> {
                         dropPlaceholder()
                         append(
