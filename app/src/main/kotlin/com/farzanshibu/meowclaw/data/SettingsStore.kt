@@ -96,8 +96,9 @@ class SettingsStore(context: Context) {
         localModelId = prefs.getString(K_LOCAL_MODEL, "") ?: "",
         sendScreenshots = prefs.getBoolean(K_SCREENSHOTS, true),
         apiVision = prefs.getBoolean(K_API_VISION, false),
-        agentEnabled = prefs.getBoolean(K_AGENT_ENABLED, true),
-    )
+            agentEnabled = prefs.getBoolean(K_AGENT_ENABLED, true),
+    speakReplies = prefs.getBoolean(K_SPEAK_REPLIES, true), // <--- ADD THIS LINE
+)
 
     private fun write(s: AppSettings) = prefs.edit {
         putString(K_API_KEY, s.apiKey)
@@ -120,8 +121,9 @@ class SettingsStore(context: Context) {
         putString(K_LOCAL_MODEL, s.localModelId)
         putBoolean(K_SCREENSHOTS, s.sendScreenshots)
         putBoolean(K_API_VISION, s.apiVision)
-        putBoolean(K_AGENT_ENABLED, s.agentEnabled)
-    }
+            putBoolean(K_AGENT_ENABLED, s.agentEnabled)
+    putBoolean(K_SPEAK_REPLIES, s.speakReplies) // <--- ADD THIS LINE
+}
 
     companion object {
         const val K_API_KEY = "api_key"
@@ -145,5 +147,6 @@ class SettingsStore(context: Context) {
         const val K_SCREENSHOTS = "send_screenshots"
         const val K_API_VISION = "api_vision"
         const val K_AGENT_ENABLED = "agent_enabled"
+        const val K_SPEAK_REPLIES = "speak_replies" // <--- ADD THIS LINE
     }
 }
