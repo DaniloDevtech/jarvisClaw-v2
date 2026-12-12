@@ -36,7 +36,8 @@ data class AppSettings(
     /** The API model accepts image input (OpenAI-style image_url parts). */
     val apiVision: Boolean = false,
     /** Master power: off hides the floating controls, stops voice and Telegram, and refuses requests. */
-    val agentEnabled: Boolean = true,
+        val agentEnabled: Boolean = true,
+    val speakReplies: Boolean = true, // <--- ADD THIS LINE
 ) {
     val effectiveMaxSteps: Int get() = if (disableMaxSteps) 999 else maxSteps
 
