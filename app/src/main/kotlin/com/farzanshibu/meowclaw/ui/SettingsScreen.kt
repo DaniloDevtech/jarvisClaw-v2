@@ -121,7 +121,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
                 ControlSection()
 
                  // ADD THIS LINE:
-                 VoiceSection() 
+                 VoiceSection(settings) 
 
                     Section("Look", c.pink) {
                     // ...
@@ -170,15 +170,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
     }
 }
 @Composable
-fun VoiceSection() {
+fun VoiceSection(settings: AppSettings) {
     val context = LocalContext.current
     val g = context.graph
     val c = Brutal.colors
     val isListening by g.handsFree.active.collectAsStateWithLifecycle()
     val states by g.localModels.states.collectAsStateWithLifecycle()
-    
-    // TTS Toggle state
-    var spokenReplies by remember { mutableStateOf(true) }
     
     val whistleModel = LocalModelCatalog.byId("whistle-stt")!!
     val whistleState = states[whistleModel.id] ?: ModelState.NotDownloaded
@@ -188,10 +185,10 @@ fun VoiceSection() {
         // 1. Spoken Replies (TTS) Toggle
         SwitchRow(
             "Spoken Replies", 
-            if (spokenReplies) "Jarvis will talk back using Android TTS" else "Muted (Text only)", 
-            spokenReplies
+            if (settings.speakReplies) "Jarvis will talk back using Android TTS" else "Muted (Text only)", 
+            settings.speakReplies
         ) { on ->
-            spokenReplies = on
+            g.settings.update { it.copy(speakReplies = on) }
             if (!on) g.speaker.stop()
         }
         
