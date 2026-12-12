@@ -175,28 +175,57 @@ fun VoiceSection() {
     val g = context.graph
     val c = Brutal.colors
     val isListening by g.handsFree.active.collectAsStateWithLifecycle()
+    val states by g.localModels.states.collectAsStateWithLifecycle()
     
-    Section("Jarvis Voice · Local Cactus", c.purple, "Hands-free listening powered by the Cactus Whistle model. No cloud, no internet.") {
+    // TTS Toggle state
+    var spokenReplies by remember { mutableStateOf(true) }
+    
+    val whistleModel = LocalModelCatalog.byId("whistle-stt")!!
+    val whistleState = states[whistleModel.id] ?: ModelState.NotDownloaded
+
+    Section("Jarvis Voice · Local", c.purple, "Spoken replies and hands-free listening powered by local Cactus models.") {
+        
+        // 1. Spoken Replies (TTS) Toggle
         SwitchRow(
-            "Hands-Free Mode", 
-            if (isListening) "Listening for commands..." else "Microphone is off", 
-            isListening
+            "Spoken Replies", 
+            if (spokenReplies) "Jarvis will talk back using Android TTS" else "Muted (Text only)", 
+            spokenReplies
         ) { on ->
-            if (on) {
-                if (g.handsFree.hasPermission()) {
-                    g.handsFree.start()
-                } else {
-                    g.toaster.show("Microphone permission required!")
-                }
-            } else {
-                g.handsFree.stop()
-            }
+            spokenReplies = on
+            if (!on) g.speaker.stop()
         }
         
-        Text(
-            "Make sure you have downloaded the 'Whistle STT' model in the Brain section to use voice.",
-            fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp)
-        )
+        Spacer(Modifier.height(8.dp))
+        
+        // 2. Whistle Download State
+        if (whistleState != ModelState.Ready) {
+            Text("Download the Whistle model to enable voice input.", fontSize = 12.sp, color = c.muted)
+            when (whistleState) {
+                is ModelState.Downloading -> ProgressLine("Downloading ${(whistleState.progress * 100).roundToInt()}%", whistleState.progress)
+                is ModelState.Failed -> Text("Failed: ${whistleState.message}", color = c.red, fontSize = 12.sp)
+                else -> BrutalButton({ g.localModels.download(whistleModel) }, fill = c.green) { 
+                    Text("DOWNLOAD WHISTLE (17 MB)") 
+                }
+            }
+        } else {
+            // 3. Hands-Free Mic Toggle (Only show if Whistle is downloaded)
+            SwitchRow(
+                "Hands-Free Mic", 
+                if (isListening) "Listening for commands..." else "Microphone is off", 
+                isListening
+            ) { on ->
+                if (on) {
+                    if (g.handsFree.hasPermission()) {
+                        g.handsFree.start()
+                    } else {
+                        g.toaster.show("Microphone permission required!")
+                    }
+                } else {
+                    g.handsFree.stop()
+                }
+            }
+            StatusLine(true, "Whistle model ready")
+        }
     }
 }
 @Composable
