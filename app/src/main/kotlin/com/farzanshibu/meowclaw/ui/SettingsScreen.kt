@@ -283,7 +283,7 @@ private fun LocalModelPicker(settings: AppSettings) {
         return
     }
     fun delete(model: LocalModel?) = scope.launch { g.deleteLocalModels(model) }
-    LocalModelCatalog.models.forEach { model ->
+    LocalModelCatalog.models.filter { it.id != "whistle-stt" }.forEach { model ->
         val state = states[model.id] ?: ModelState.NotDownloaded
         val selected = settings.localModelId == model.id
         Column(
