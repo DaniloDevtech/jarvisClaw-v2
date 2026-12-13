@@ -94,8 +94,11 @@ class WhistleEngine(
             return@withContext result.text
             
         } catch (e: Exception) {
-            toaster.show("Cactus error: ${e.message}")
-            return@withContext null
-        }
+    val msg = e.message ?: "Unknown error"
+    // Show the first 50 chars in the toast so it doesn't get cut off
+    toaster.show("Cactus: ${msg.take(50)}")
+    Log.e("WhistleEngine", "Full Cactus Error: $msg")
+    return@withContext null
+       }
     }
 }
