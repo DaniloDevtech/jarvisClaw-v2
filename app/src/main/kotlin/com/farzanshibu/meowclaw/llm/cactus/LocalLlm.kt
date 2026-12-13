@@ -75,7 +75,12 @@ class LocalLlm(private val context: Context, private val models: LocalModelManag
     }
 
     private fun load(model: LocalModel) {
-        val path = models.dir(model).absolutePath
+        // If it's a single .cact file, pass the file path. If it's a zip bundle, pass the directory.
+val path = if (model.file.endsWith(".cact")) {
+    File(models.dir(model), model.file).absolutePath
+} else {
+    models.dir(model).absolutePath
+}
         val telemetryDir = File(context.filesDir, "cactus").apply { mkdirs() }.absolutePath
         handle = when (model.runtime) {
             Runtime.V1 -> {
