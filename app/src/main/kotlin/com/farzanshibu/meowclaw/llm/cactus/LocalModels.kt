@@ -159,10 +159,22 @@ class LocalModelManager(context: Context) {
                 
                 // Check if it's a single CACT file instead of a ZIP archive
                 if (model.file.endsWith(".cact")) {
-                    if (!zip.renameTo(File(target, model.file))) {
-                        error("Could not move the CACT model to its target directory")
-                    }
-                } else {
+    if (!zip.renameTo(File(target, model.file))) {
+        error("Could not move the CACT model to its target directory")
+    }
+    // Download the config.json required by Cactus
+    val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
+    val configFile = File(target, "config.json")
+    try {
+        http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
+            if (resp.isSuccessful) {
+                configFile.outputStream().use { it.write(resp.body.bytes()) }
+            }
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to download config.json for ${model.id}", e)
+    }
+} else {
                     val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
                     unzip(zip, staging)
                     val bundle = promoteSingleRoot(staging)
