@@ -14,7 +14,10 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
     @SuppressLint("MissingPermission")
     suspend fun listenAndTranscribe(): String? = withContext(Dispatchers.IO) {
         val model = LocalModelCatalog.byId("whistle-stt") ?: return@withContext null
-        if (!models.isReady(model)) return@withContext null
+        if (!models.isReady(model)) {
+            Log.e("WhistleEngine", "Whistle model is not ready!")
+            return@withContext null
+        }
 
         val sampleRate = 16000
         val bufferSize = AudioRecord.getMinBufferSize(
@@ -31,11 +34,17 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
             bufferSize
         )
 
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            Log.e("WhistleEngine", "AudioRecord failed to initialize!")
+            return@withContext null
+        }
+
         val audioData = ByteArrayOutputStream()
         val buffer = ByteArray(bufferSize)
 
         try {
             recorder.startRecording()
+            Log.d("WhistleEngine", "Started recording...")
             // Record for 4 seconds
             val endTime = System.currentTimeMillis() + 4000
             while (System.currentTimeMillis() < endTime) {
@@ -45,6 +54,7 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
                 }
             }
         } catch (e: Exception) {
+            Log.e("WhistleEngine", "Recording error", e)
             return@withContext null
         } finally {
             recorder.stop()
@@ -52,10 +62,12 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
         }
 
         val pcmBytes = audioData.toByteArray()
-        if (pcmBytes.isEmpty()) return@withContext null
+        if (pcmBytes.isEmpty()) {
+            Log.e("WhistleEngine", "No audio recorded!")
+            return@withContext null
+        }
         
-        // LOG TO SEE IF WE ARE RECORDING BYTES
-        Log.d("WhistleEngine", "Recorded ${pcmBytes.size} bytes")
+        Log.d("WhistleEngine", "Recorded ${pcmBytes.size} bytes. Sending to Cactus...")
 
         try {
             val result = localLlm.complete(
@@ -65,12 +77,10 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
                 pcmData = pcmBytes
             )
             
-            // LOG THE RESULT
-            Log.d("WhistleEngine", "Transcription: ${result.text}")
-            
-            return@withContext result.text
+            Log.d("WhistleEngine", "Cactus returned: '${result.text}'")
+            return@withContext result.text.ifBlank { null }
         } catch (e: Exception) {
-            Log.e("WhistleEngine", "Error: ${e.message}")
+            Log.e("WhistleEngine", "Cactus native error", e)
             return@withContext null
         }
     }
