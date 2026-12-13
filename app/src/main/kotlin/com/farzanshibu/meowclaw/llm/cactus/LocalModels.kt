@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -161,26 +162,41 @@ class LocalModelManager(context: Context) {
                     if (!zip.renameTo(File(target, model.file))) {
                         error("Could not move the CACT model to its target directory")
                     }
-                    
+
                     // Download the config.json required by Cactus
                     val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
-                    val configFile = File(target, "config.json")
+                    val configJsonFile = File(target, "config.json")
                     try {
-                        val request = Request.Builder().url(configUrl).build()
-                        http.newCall(request).execute().use { resp ->
+                        http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
                             if (resp.isSuccessful) {
-                                resp.body?.bytes()?.let { 
-                                    configFile.writeBytes(it)
-                                    // Also create config.txt so the engine is happy
-                                    File(target, "config.txt").writeText("cactus_model") 
-                                }
-                            } else {
-                                Log.e(TAG, "Failed to download config.json: HTTP ${resp.code}")
+                                resp.body?.bytes()?.let { configJsonFile.writeBytes(it) }
                             }
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Exception downloading config.json", e)
                     }
+
+                    // Convert config.json to config.txt for the engine
+                    val configTxtFile = File(target, "config.txt")
+                    try {
+                        val jsonString = configJsonFile.readText()
+                        val jsonObject = JSONObject(jsonString)
+                        val configText = buildString {
+                            val keys = jsonObject.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                // The engine expects simple key=value lines
+                                appendLine("$key=${jsonObject.get(key)}")
+                            }
+                        }
+                        configTxtFile.writeText(configText)
+                        Log.d(TAG, "Successfully created config.txt for ${model.id}")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to convert config.json to config.txt", e)
+                        // If conversion fails, fall back to a minimal placeholder
+                        configTxtFile.writeText("model_type=whistle\n")
+                    }
+
                 } else {
                     val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
                     unzip(zip, staging)
