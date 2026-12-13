@@ -75,8 +75,13 @@ class LocalLlm(private val context: Context, private val models: LocalModelManag
     }
 
     private fun load(model: LocalModel) {
-        val path = models.dir(model).absolutePath
-        val telemetryDir = File(context.filesDir, "cactus").apply { mkdirs() }.absolutePath
+    // --- DEBUG: Print exactly what is in the folder ---
+    val dirFiles = models.dir(model).listFiles()?.joinToString(", ") { it.name } ?: "EMPTY OR FOLDER MISSING"
+    Log.e("CactusDebug", "Files in ${model.id} folder: $dirFiles")
+    // --------------------------------------------------
+    
+    val path = models.dir(model).absolutePath
+    val telemetryDir = File(context.filesDir, "cactus").apply { mkdirs() }.absolutePath
         handle = when (model.runtime) {
             Runtime.V1 -> {
                 CactusV1Native.nativeSetCacheDir(telemetryDir)
