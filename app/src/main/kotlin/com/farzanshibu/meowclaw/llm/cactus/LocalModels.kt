@@ -131,7 +131,7 @@ class LocalModelManager(context: Context) {
     fun isReady(model: LocalModel) = statesFlow.value[model.id] == ModelState.Ready
 
     private fun initial(model: LocalModel): ModelState =
-        if (File(dir(model), "config.txt").isFile) ModelState.Ready else ModelState.NotDownloaded
+    if (File(dir(model), "config.txt").isFile || File(dir(model), "config.json").isFile) ModelState.Ready else ModelState.NotDownloaded
 
     private fun set(id: String, state: ModelState) = statesFlow.update { it + (id to state) }
 
