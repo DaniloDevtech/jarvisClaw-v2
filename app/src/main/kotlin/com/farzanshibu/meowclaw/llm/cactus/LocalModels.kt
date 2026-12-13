@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -180,41 +179,23 @@ class LocalModelManager(context: Context) {
                             error("Could not move the CACT model to its target directory")
                         }
 
-                        // Download the config.json required by Cactus
-                        val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
-                        val configJsonFile = File(target, "config.json")
-                        try {
-                            http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
-                                if (resp.isSuccessful) {
-                                    resp.body?.bytes()?.let { configJsonFile.writeBytes(it) }
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Exception downloading config.json", e)
-                        }
-
-                        // Convert config.json to config.txt for the engine, filtering out complex types
+                        // Hardcode the config.txt specifically for Whistle/Needle3
                         val configTxtFile = File(target, "config.txt")
-                        try {
-                            val jsonString = configJsonFile.readText()
-                            val jsonObject = JSONObject(jsonString)
-                            val configText = buildString {
-                                val keys = jsonObject.keys()
-                                while (keys.hasNext()) {
-                                    val key = keys.next()
-                                    val value = jsonObject.get(key)
-                                    // The engine only understands simple key=value strings/numbers/bools
-                                    if (value is String || value is Number || value is Boolean) {
-                                        appendLine("$key=$value")
-                                    }
-                                }
-                            }
-                            configTxtFile.writeText(configText)
-                            Log.d(TAG, "Successfully created config.txt for ${model.id}")
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to convert config.json to config.txt", e)
-                            configTxtFile.writeText("model_type=whistle\n")
-                        }
+                        configTxtFile.writeText(
+                            """
+                            model_type=needle3
+                            weights_version=2.0.0
+                            engine=Cactus-Compute/needle3
+                            name_or_path=Cactus-Compute/whistle
+                            sample_rate=16000
+                            max_audio_seconds=30
+                            encoder_frame_ms=80
+                            attention=gqa
+                            mlp=hadamard
+                            weights=${model.file}
+                            """.trimIndent()
+                        )
+                        Log.d(TAG, "Successfully created hardcoded config.txt for ${model.id}")
                     }
                 } else {
                     target.deleteRecursively()
