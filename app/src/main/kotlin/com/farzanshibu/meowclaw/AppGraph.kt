@@ -76,7 +76,7 @@ class AppGraph(val context: Context) {
     val localLlm = LocalLlm(context, localModels)
     
     // --- JARVIS EARS (WHISTLE) ---
-    val whistle = WhistleEngine(localLlm, localModels) 
+    val whistle = WhistleEngine(localLlm, localModels, toaster) 
     
     val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
     val needle = NeedleEngine(context)
