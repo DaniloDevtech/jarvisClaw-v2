@@ -46,11 +46,11 @@ data class LocalModel(
 object LocalModelCatalog {
     val models = listOf(
         LocalModel(
-    "whistle-stt", "Whistle STT", Runtime.V2, "whistle", // <--- Changed V1 to V2
-    "main", "whistle.cact", 0, 
-    "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
-    audio = true, note = "Ultra-fast on-device speech-to-text.",
-),
+            "whistle-stt", "Whistle STT", Runtime.V2, "whistle",
+            "main", "whistle.cact", 0, 
+            "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
+            audio = true, note = "Ultra-fast on-device speech-to-text.",
+        ),
         LocalModel(
             "gemma-4-e2b", "Gemma 4 E2B", Runtime.V2, "gemma-4-E2B-it",
             "b305fe22361c50a28b8705e0d13349e5a93999b9", "gemma-4-e2b-it-cq2.zip", 2_278_035_905,
@@ -131,7 +131,7 @@ class LocalModelManager(context: Context) {
     fun isReady(model: LocalModel) = statesFlow.value[model.id] == ModelState.Ready
 
     private fun initial(model: LocalModel): ModelState =
-    if (File(dir(model), "config.txt").isFile || File(dir(model), "config.json").isFile) ModelState.Ready else ModelState.NotDownloaded
+        if (File(dir(model), "config.txt").isFile || File(dir(model), "config.json").isFile) ModelState.Ready else ModelState.NotDownloaded
 
     private fun set(id: String, state: ModelState) = statesFlow.update { it + (id to state) }
 
@@ -157,43 +157,31 @@ class LocalModelManager(context: Context) {
                 target.deleteRecursively()
                 target.mkdirs()
                 
-                // Check if it's a single CACT file instead of a ZIP archive
                 if (model.file.endsWith(".cact")) {
-    // 1. Move the .cact file
-    if (!zip.renameTo(File(target, model.file))) {
-        error("Could not move the CACT model to its target directory")
-    }
-
-    // 2. Download the config.json from Hugging Face
-    val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
-    val configFile = File(target, "config.json")
-    try {
-        http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
-            if (resp.isSuccessful) {
-                configFile.outputStream().use { it.write(resp.body.bytes()) }
-                // 3. Create a config.txt placeholder for the engine's check
-                File(target, "config.txt").writeText("cactus_model") 
-            } else {
-                Log.e(TAG, "Failed to download config.json: HTTP ${resp.code}")
-            }
-        }
-    } catch (e: Exception) {
-        Log.e(TAG, "Exception downloading config.json", e)
-    }
-} else {
-    // Download the config.json required by Cactus
-    val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
-    val configFile = File(target, "config.json")
-    try {
-        http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
-            if (resp.isSuccessful) {
-                configFile.outputStream().use { it.write(resp.body.bytes()) }
-            }
-        }
-    } catch (e: Exception) {
-        Log.e(TAG, "Failed to download config.json for ${model.id}", e)
-    }
-} else {
+                    if (!zip.renameTo(File(target, model.file))) {
+                        error("Could not move the CACT model to its target directory")
+                    }
+                    
+                    // Download the config.json required by Cactus
+                    val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
+                    val configFile = File(target, "config.json")
+                    try {
+                        val request = Request.Builder().url(configUrl).build()
+                        http.newCall(request).execute().use { resp ->
+                            if (resp.isSuccessful) {
+                                resp.body?.bytes()?.let { 
+                                    configFile.writeBytes(it)
+                                    // Also create config.txt so the engine is happy
+                                    File(target, "config.txt").writeText("cactus_model") 
+                                }
+                            } else {
+                                Log.e(TAG, "Failed to download config.json: HTTP ${resp.code}")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Exception downloading config.json", e)
+                    }
+                } else {
                     val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
                     unzip(zip, staging)
                     val bundle = promoteSingleRoot(staging)
@@ -235,11 +223,11 @@ class LocalModelManager(context: Context) {
     fun usedBytes(): Long = listOf(root, cache).sumOf { dir -> dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
 
     /** Resumable download with SHA-256 verification. */
-  private suspend fun fetch(model: LocalModel, zip: File) {
-    // If the file exists AND perfectly matches the hash, skip downloading.
-    if (zip.isFile && sha256(zip) == model.sha256) return
+    private suspend fun fetch(model: LocalModel, zip: File) {
+        // If the file exists AND perfectly matches the hash, skip downloading.
+        if (zip.isFile && sha256(zip) == model.sha256) return
 
-    val existing = if (zip.isFile) zip.length() else 0L
+        val existing = if (zip.isFile) zip.length() else 0L
         val request = Request.Builder().url(model.url)
             .apply { if (existing in 1 until model.sizeBytes) header("Range", "bytes=$existing-") }
             .build()
