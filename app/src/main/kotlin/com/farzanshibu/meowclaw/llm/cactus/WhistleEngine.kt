@@ -5,18 +5,23 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
-import com.farzanshibu.meowclaw.llm.ChatTurn // <--- We need this import!
+import com.farzanshibu.meowclaw.device.Toaster
+import com.farzanshibu.meowclaw.llm.ChatTurn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
-class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalModelManager) {
+class WhistleEngine(
+    private val localLlm: LocalLlm, 
+    private val models: LocalModelManager,
+    private val toaster: Toaster // <--- ADDED TOASTER
+) {
 
     @SuppressLint("MissingPermission")
     suspend fun listenAndTranscribe(): String? = withContext(Dispatchers.IO) {
         val model = LocalModelCatalog.byId("whistle-stt") ?: return@withContext null
         if (!models.isReady(model)) {
-            Log.e("WhistleEngine", "Whistle model is not ready!")
+            toaster.show("Whistle model is not ready!")
             return@withContext null
         }
 
@@ -35,12 +40,18 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
             bufferSize
         )
 
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            toaster.show("Mic failed to initialize!")
+            return@withContext null
+        }
+
         val audioData = ByteArrayOutputStream()
         val buffer = ByteArray(bufferSize)
 
         try {
+            toaster.show("Listening...") // <--- VISUAL FEEDBACK
             recorder.startRecording()
-            Log.d("WhistleEngine", "Started recording...")
+            
             val endTime = System.currentTimeMillis() + 4000
             while (System.currentTimeMillis() < endTime) {
                 val read = recorder.read(buffer, 0, buffer.size)
@@ -49,7 +60,7 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
                 }
             }
         } catch (e: Exception) {
-            Log.e("WhistleEngine", "Recording error", e)
+            toaster.show("Recording error: ${e.message}")
             return@withContext null
         } finally {
             recorder.stop()
@@ -58,27 +69,32 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
 
         val pcmBytes = audioData.toByteArray()
         if (pcmBytes.isEmpty()) {
-            Log.e("WhistleEngine", "No audio recorded!")
+            toaster.show("No audio recorded!")
             return@withContext null
         }
         
-        Log.d("WhistleEngine", "Recorded ${pcmBytes.size} bytes. Sending to Cactus...")
+        toaster.show("Transcribing ${pcmBytes.size / 1000} KB...") // <--- VISUAL FEEDBACK
 
         try {
-            // NEW: We give the model a dummy prompt so it knows what to do!
             val turns = listOf(ChatTurn("user", "Transcribe this audio."))
             
             val result = localLlm.complete(
                 model = model,
                 system = null,
-                turns = turns, // <--- Pass the dummy turn here
+                turns = turns,
                 pcmData = pcmBytes
             )
             
-            Log.d("WhistleEngine", "Cactus returned: '${result.text}'")
-            return@withContext result.text.ifBlank { null }
+            if (result.text.isBlank()) {
+                toaster.show("Cactus returned empty text.")
+                return@withContext null
+            }
+            
+            toaster.show("Heard: ${result.text}") // <--- VISUAL FEEDBACK
+            return@withContext result.text
+            
         } catch (e: Exception) {
-            Log.e("WhistleEngine", "Cactus native error", e)
+            toaster.show("Cactus error: ${e.message}")
             return@withContext null
         }
     }
