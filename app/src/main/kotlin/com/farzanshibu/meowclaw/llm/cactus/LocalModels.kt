@@ -159,9 +159,28 @@ class LocalModelManager(context: Context) {
                 
                 // Check if it's a single CACT file instead of a ZIP archive
                 if (model.file.endsWith(".cact")) {
+    // 1. Move the .cact file
     if (!zip.renameTo(File(target, model.file))) {
         error("Could not move the CACT model to its target directory")
     }
+
+    // 2. Download the config.json from Hugging Face
+    val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
+    val configFile = File(target, "config.json")
+    try {
+        http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
+            if (resp.isSuccessful) {
+                configFile.outputStream().use { it.write(resp.body.bytes()) }
+                // 3. Create a config.txt placeholder for the engine's check
+                File(target, "config.txt").writeText("cactus_model") 
+            } else {
+                Log.e(TAG, "Failed to download config.json: HTTP ${resp.code}")
+            }
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "Exception downloading config.json", e)
+    }
+} else {
     // Download the config.json required by Cactus
     val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
     val configFile = File(target, "config.json")
