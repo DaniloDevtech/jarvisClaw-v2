@@ -155,49 +155,70 @@ class LocalModelManager(context: Context) {
                 set(model.id, ModelState.Extracting)
                 
                 val target = dir(model)
-                target.deleteRecursively()
-                target.mkdirs()
                 
                 if (model.file.endsWith(".cact")) {
-                    if (!zip.renameTo(File(target, model.file))) {
-                        error("Could not move the CACT model to its target directory")
-                    }
-
-                    // Download the config.json required by Cactus
-                    val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
-                    val configJsonFile = File(target, "config.json")
-                    try {
-                        http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
-                            if (resp.isSuccessful) {
-                                resp.body?.bytes()?.let { configJsonFile.writeBytes(it) }
-                            }
-                        }
+                    // Check if the .cact file is actually a ZIP archive
+                    val isZip = try {
+                        ZipInputStream(zip.inputStream()).use { it.nextEntry != null }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Exception downloading config.json", e)
+                        false
                     }
 
-                    // Convert config.json to config.txt for the engine
-                    val configTxtFile = File(target, "config.txt")
-                    try {
-                        val jsonString = configJsonFile.readText()
-                        val jsonObject = JSONObject(jsonString)
-                        val configText = buildString {
-                            val keys = jsonObject.keys()
-                            while (keys.hasNext()) {
-                                val key = keys.next()
-                                // The engine expects simple key=value lines
-                                appendLine("$key=${jsonObject.get(key)}")
-                            }
+                    if (isZip) {
+                        val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
+                        unzip(zip, staging)
+                        val bundle = promoteSingleRoot(staging)
+                        check(File(bundle, "config.txt").isFile) { "Archive has no config.txt" }
+                        target.deleteRecursively()
+                        check(bundle.renameTo(target)) { "Could not install the model" }
+                        staging.deleteRecursively()
+                        Log.d(TAG, "Successfully unzipped .cact bundle to ${target.absolutePath}")
+                    } else {
+                        target.deleteRecursively()
+                        target.mkdirs()
+                        if (!zip.renameTo(File(target, model.file))) {
+                            error("Could not move the CACT model to its target directory")
                         }
-                        configTxtFile.writeText(configText)
-                        Log.d(TAG, "Successfully created config.txt for ${model.id}")
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to convert config.json to config.txt", e)
-                        // If conversion fails, fall back to a minimal placeholder
-                        configTxtFile.writeText("model_type=whistle\n")
-                    }
 
+                        // Download the config.json required by Cactus
+                        val configUrl = "https://huggingface.co/Cactus-Compute/${model.repo}/resolve/${model.revision}/config.json"
+                        val configJsonFile = File(target, "config.json")
+                        try {
+                            http.newCall(Request.Builder().url(configUrl).build()).execute().use { resp ->
+                                if (resp.isSuccessful) {
+                                    resp.body?.bytes()?.let { configJsonFile.writeBytes(it) }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Exception downloading config.json", e)
+                        }
+
+                        // Convert config.json to config.txt for the engine, filtering out complex types
+                        val configTxtFile = File(target, "config.txt")
+                        try {
+                            val jsonString = configJsonFile.readText()
+                            val jsonObject = JSONObject(jsonString)
+                            val configText = buildString {
+                                val keys = jsonObject.keys()
+                                while (keys.hasNext()) {
+                                    val key = keys.next()
+                                    val value = jsonObject.get(key)
+                                    // The engine only understands simple key=value strings/numbers/bools
+                                    if (value is String || value is Number || value is Boolean) {
+                                        appendLine("$key=$value")
+                                    }
+                                }
+                            }
+                            configTxtFile.writeText(configText)
+                            Log.d(TAG, "Successfully created config.txt for ${model.id}")
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to convert config.json to config.txt", e)
+                            configTxtFile.writeText("model_type=whistle\n")
+                        }
+                    }
                 } else {
+                    target.deleteRecursively()
+                    target.mkdirs()
                     val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
                     unzip(zip, staging)
                     val bundle = promoteSingleRoot(staging)
