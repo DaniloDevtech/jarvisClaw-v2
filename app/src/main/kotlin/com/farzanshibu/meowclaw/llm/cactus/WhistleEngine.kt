@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
+import com.farzanshibu.meowclaw.llm.ChatTurn // <--- We need this import!
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -34,18 +35,12 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
             bufferSize
         )
 
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            Log.e("WhistleEngine", "AudioRecord failed to initialize!")
-            return@withContext null
-        }
-
         val audioData = ByteArrayOutputStream()
         val buffer = ByteArray(bufferSize)
 
         try {
             recorder.startRecording()
             Log.d("WhistleEngine", "Started recording...")
-            // Record for 4 seconds
             val endTime = System.currentTimeMillis() + 4000
             while (System.currentTimeMillis() < endTime) {
                 val read = recorder.read(buffer, 0, buffer.size)
@@ -70,10 +65,13 @@ class WhistleEngine(private val localLlm: LocalLlm, private val models: LocalMod
         Log.d("WhistleEngine", "Recorded ${pcmBytes.size} bytes. Sending to Cactus...")
 
         try {
+            // NEW: We give the model a dummy prompt so it knows what to do!
+            val turns = listOf(ChatTurn("user", "Transcribe this audio."))
+            
             val result = localLlm.complete(
                 model = model,
                 system = null,
-                turns = emptyList(),
+                turns = turns, // <--- Pass the dummy turn here
                 pcmData = pcmBytes
             )
             
