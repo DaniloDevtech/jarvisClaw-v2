@@ -48,6 +48,7 @@ SIMPLE ACTIONS (single step only):
 - web_search: {"query": "weather in london"} - Search the web in the browser
 - open_url: {"url": "example.com"} - Opens a website
 - read_screen: {} - Read what's currently on the screen
+- save_memory: {"fact": "the fact to remember"} - Save a lasting fact or preference about the user to persistent memory
 - press_back: {} - Press the back button
 - run_adb_command: {"command": "svc wifi enable"} - Run a shell command through Shizuku (only if the user asks for ADB/shell)
 
