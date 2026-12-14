@@ -6,6 +6,7 @@ object Prompts {
     private val TASK_RULES = """
 Rules:
 - You will receive a TEXT DUMP of the accessibility tree with [index], text and center coordinates. Elements marked * match task keywords.
+- A label like "hint: Search" is placeholder text in an EMPTY field (e.g. a search box). Tap that field first (click_element), THEN type_text, then press_enter.
 - ALWAYS use the text dump to decide your next action.
 - Prefer click_element with the [index]. Use click_text when you know the exact label, and click_at only for elements without text.
 - When typing in a search box, click it first, wait a step, and THEN type.
