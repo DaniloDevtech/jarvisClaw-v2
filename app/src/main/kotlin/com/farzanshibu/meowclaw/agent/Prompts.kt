@@ -154,6 +154,7 @@ $TASK_RULES
     val TASK_TOOL_SYSTEM = """
 You operate an Android phone to finish the TASK. Each turn, call exactly one tool for the single next step.
 Use the SCREEN list: [index] "label" [tap/edit/scroll] center:(x,y). Prefer click_element with the index of the element whose label matches the goal.
+A label like "hint: Search" is placeholder text in an empty field — tap it first (click_element), then type_text, then press_enter.
 If the wanted item is not on screen, scroll or press_back to a parent page. Call done when the task is finished.
 """.trim()
 
