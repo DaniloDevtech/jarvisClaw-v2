@@ -86,8 +86,9 @@ class IntentRouter(private val engine: NeedleEngine) {
             {"name":"web_search","description":"Search the web for something","parameters":{"type":"object","properties":{"query":{"type":"string","description":"what to search for"}},"required":["query"]}},
             {"name":"search_contact","description":"Look up a contact's phone number or email","parameters":{"type":"object","properties":{"query":{"type":"string","description":"name to look up"}},"required":["query"]}},
             {"name":"open_url","description":"Open a website address in the browser","parameters":{"type":"object","properties":{"url":{"type":"string","description":"web address, e.g. example.com"}},"required":["url"]}},
-            {"name":"read_screen","description":"Describe what is currently shown on the screen","parameters":{"type":"object","properties":{}}}
-            ]
+            {"name":"read_screen","description":"Describe what is currently shown on the screen","parameters":{"type":"object","properties":{}}},
+{"name":"save_memory","description":"Save a lasting fact or preference about the user to persistent memory. Use when the user says remember this, note that, keep in mind, or states a preference.","parameters":{"type":"object","properties":{"fact":{"type":"string","description":"the fact to remember, in the user's words"}},"required":["fact"]}}
+]
         """.trimIndent().replace("\n", "")
 
         /** Actions whose parameters [toAction] reads from the user's words, not from the model. */
