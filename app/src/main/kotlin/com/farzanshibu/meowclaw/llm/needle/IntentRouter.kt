@@ -132,7 +132,11 @@ class IntentRouter(private val engine: NeedleEngine) {
             RegexOption.IGNORE_CASE,
         )
         private val FLASHLIGHT = Regex("\\b(flash ?light|torch)\\b", RegexOption.IGNORE_CASE)
-        private val OFF = Regex("\\b(off|disable|stop)\\b", RegexOption.IGNORE_CASE)
+private val OFF = Regex("\\b(off|disable|stop)\\b", RegexOption.IGNORE_CASE)
+private val REMEMBER_PREFIX = Regex(
+    "^(please\\s+)?(remember|memorize|save\\s+to\\s+memory|note|make\\s+a\\s+note|keep\\s+in\\s+mind)(\\s+that)?[\\s:,]+(.+)$",
+    RegexOption.IGNORE_CASE,
+)
 
         /** Requests that need the screen-driving LLM loop; checked before Needle runs. */
         fun screenTaskReason(text: String): String? {
