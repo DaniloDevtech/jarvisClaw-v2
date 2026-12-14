@@ -29,7 +29,6 @@ import com.farzanshibu.meowclaw.llm.LlmClient
 import com.farzanshibu.meowclaw.llm.cactus.LocalLlm
 import com.farzanshibu.meowclaw.llm.cactus.LocalModel
 import com.farzanshibu.meowclaw.llm.cactus.LocalModelManager
-import com.farzanshibu.meowclaw.llm.cactus.WhistleEngine
 import com.farzanshibu.meowclaw.llm.needle.IntentRouter
 import com.farzanshibu.meowclaw.llm.needle.NeedleEngine
 import com.farzanshibu.meowclaw.service.AgentService
@@ -52,7 +51,7 @@ class AppGraph(val context: Context) {
     val chatHistory = ChatHistoryStore(context)
     val taskHistory = TaskHistoryStore(context)
     val skills = SkillMemory(context)
-    
+
     // --- JARVIS SOUL (MEMORY) ---
     val memory = MemoryManager(context)
 
@@ -74,10 +73,6 @@ class AppGraph(val context: Context) {
     val llm = LlmClient { settings.current }
     val localModels = LocalModelManager(context)
     val localLlm = LocalLlm(context, localModels)
-    
-    // --- JARVIS EARS (WHISTLE) ---
-    val whistle = WhistleEngine(localLlm, localModels, toaster) 
-    
     val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
     val needle = NeedleEngine(context)
     val router = IntentRouter(needle)
@@ -87,9 +82,8 @@ class AppGraph(val context: Context) {
     val actions = ActionHandler(this)
     val brain = AgentBrain(this)
     val controller = AgentController(this)
-    
-    // --- JARVIS VOICE INTEGRATION ---
-    val handsFree = HandsFreeVoice(context, { controller.send(it) }, whistle)
+    /** Continuous voice: new commands when idle, steering while a task runs. */
+    val handsFree = HandsFreeVoice(context) { controller.send(it) }
     val updater = AppUpdater(context)
 
     /**
