@@ -73,8 +73,9 @@ class ScreenReader {
             pkg?.let { appendLine("APP: $it") }
             val keywords = SkillMemory.keywords(task)
             for (node in nodes) {
-                var label = node.text.ifEmpty { node.contentDescription }
-                val lower = label.lowercase()
+    var label = node.text.ifEmpty { node.contentDescription }
+    if (label.isEmpty() && node.hintText.isNotEmpty()) label = "hint: ${node.hintText}"
+    val lower = label.lowercase()
                 if ("battery" in lower || "percent" in lower || "do not disturb" in lower ||
                     "three bars" in lower || STATUS_NOISE.matches(lower)
                 ) continue
