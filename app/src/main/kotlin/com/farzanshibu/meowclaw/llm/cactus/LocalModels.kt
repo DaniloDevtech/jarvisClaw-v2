@@ -46,7 +46,7 @@ data class LocalModel(
 object LocalModelCatalog {
     val models = listOf(
         LocalModel(
-            "whistle-stt", "Whistle STT", Runtime.V2, "whistle",
+            "whistle-stt", "Whistle STT", Runtime.V1, "whistle", // <--- CHANGED TO V1
             "main", "whistle.cact", 0, 
             "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
             audio = true, note = "Ultra-fast on-device speech-to-text.",
@@ -156,47 +156,29 @@ class LocalModelManager(context: Context) {
                 val target = dir(model)
                 
                 if (model.file.endsWith(".cact")) {
-                    // Check if the .cact file is actually a ZIP archive
-                    val isZip = try {
-                        ZipInputStream(zip.inputStream()).use { it.nextEntry != null }
-                    } catch (e: Exception) {
-                        false
+                    target.deleteRecursively()
+                    target.mkdirs()
+                    if (!zip.renameTo(File(target, model.file))) {
+                        error("Could not move the CACT model to its target directory")
                     }
 
-                    if (isZip) {
-                        val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
-                        unzip(zip, staging)
-                        val bundle = promoteSingleRoot(staging)
-                        check(File(bundle, "config.txt").isFile) { "Archive has no config.txt" }
-                        target.deleteRecursively()
-                        check(bundle.renameTo(target)) { "Could not install the model" }
-                        staging.deleteRecursively()
-                        Log.d(TAG, "Successfully unzipped .cact bundle to ${target.absolutePath}")
-                    } else {
-                        target.deleteRecursively()
-                        target.mkdirs()
-                        if (!zip.renameTo(File(target, model.file))) {
-                            error("Could not move the CACT model to its target directory")
-                        }
-
-                        // Hardcode the config.txt specifically for Whistle/Needle3
-                        val configTxtFile = File(target, "config.txt")
-                        configTxtFile.writeText(
-                            """
-                            model_type=needle3
-                            weights_version=2.0.0
-                            engine=Cactus-Compute/needle3
-                            name_or_path=Cactus-Compute/whistle
-                            sample_rate=16000
-                            max_audio_seconds=30
-                            encoder_frame_ms=80
-                            attention=gqa
-                            mlp=hadamard
-                            weights=${model.file}
-                            """.trimIndent()
-                        )
-                        Log.d(TAG, "Successfully created hardcoded config.txt for ${model.id}")
-                    }
+                    // Hardcode the config.txt specifically for Whistle (must be model_type=whistle)
+                    val configTxtFile = File(target, "config.txt")
+                    configTxtFile.writeText(
+                        """
+                        model_type=whistle
+                        weights_version=2.0.0
+                        engine=Cactus-Compute/needle3
+                        name_or_path=Cactus-Compute/whistle
+                        sample_rate=16000
+                        max_audio_seconds=30
+                        encoder_frame_ms=80
+                        attention=gqa
+                        mlp=hadamard
+                        weights=${model.file}
+                        """.trimIndent()
+                    )
+                    Log.d(TAG, "Successfully created hardcoded config.txt for ${model.id}")
                 } else {
                     target.deleteRecursively()
                     target.mkdirs()
