@@ -225,8 +225,16 @@ class ActionHandler(private val graph: AppGraph) {
                     }
                     graph.steps.run(step, p).message
                 }
-                "execute_task" -> graph.taskExecutor.execute(p.str("goal") ?: action.response, onProgress)
-                else -> action.response
+                "save_memory" -> {
+    val fact = p.str("fact")?.trim().orEmpty()
+    if (fact.isBlank()) "Error: no fact to remember"
+    else {
+        graph.memory.saveFact(fact)
+        "Saved to memory: $fact"
+    }
+}
+"execute_task" -> graph.taskExecutor.execute(p.str("goal") ?: action.response, onProgress)
+else -> action.response
             }
             AgentActionResult(action.action, success = !details.looksFailed(), details = details)
         } catch (e: CancellationException) {
