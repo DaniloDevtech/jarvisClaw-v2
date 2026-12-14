@@ -227,7 +227,8 @@ dbg("=== STEP ${step + 1} | DECISION: action=$action params=$params reasoning=$r
                 graph.input.label(actionLabel(action))
                 live { it.copy(phase = Phase.ACTING, action = actionLabel(action), detail = reasoning, step = step) }
                 val outcome = graph.steps.run(action, params)
-                Log.d(TAG, "Step $step $action → ${outcome.message}")
+Log.d(TAG, "Step $step $action → ${outcome.message}")
+dbg("=== STEP ${step + 1} | OUTCOME: success=${outcome.success} msg=${outcome.message} ===")
 
                 if (!outcome.success) {
                     consecutiveFailures = if (action == lastFailedAction) consecutiveFailures + 1 else 1
