@@ -189,7 +189,7 @@ class ActionHandler(private val graph: AppGraph) {
         )
 
         /** Actions whose result is the answer, so it is shown in full. */
-        val INFO_ACTIONS = setOf("read_screen", "read_notifications", "get_media_sessions", "get_device_status", "lookup_app", "search_contact")
+        val INFO_ACTIONS = setOf("read_screen", "read_notifications", "get_media_sessions", "get_device_status", "lookup_app", "search_contact", "save_memory")
     }
 
     suspend fun execute(action: AgentAction, onProgress: (String) -> Unit): AgentActionResult {
