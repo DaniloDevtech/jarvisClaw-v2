@@ -25,6 +25,18 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 class TaskExecutor(private val graph: AppGraph) {
 
+    /** Chunked log under tag "TaskDebug" — read with: adb logcat -s TaskDebug:V */
+    private fun dbg(msg: String) {
+        val chunk = 1400
+        var i = 0
+        while (i < msg.length) {
+            val end = minOf(i + chunk, msg.length)
+            Log.d("TaskDebug", msg.substring(i, end))
+            i = end
+        }
+        if (msg.isEmpty()) Log.d("TaskDebug", "(empty)")
+    }
+
     suspend fun execute(goal: String, onProgress: (String) -> Unit): String {
         if (!graph.input.isAccessibilityReady) {
             return "Accessibility service is not enabled. Go to Settings → Accessibility → MeowClaw Screen Control and enable it."
