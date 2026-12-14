@@ -101,10 +101,11 @@ class AgentAccessibilityService : AccessibilityService() {
                     isScrollable = node.isScrollable,
                     isCheckable = node.isCheckable,
                     isChecked = node.isChecked,
-                    isFocused = node.isFocused,
-                    bounds = rect,
-                    depth = depth,
-                )
+                        isFocused = node.isFocused,
+    bounds = rect,
+    depth = depth,
+    hintText = hint,
+)
             }
         }
         for (i in 0 until node.childCount) {
