@@ -48,8 +48,9 @@ class ScreenReader {
             pkg?.let { appendLine("Current app: $it") }
             appendLine("Screen elements:")
             for (node in nodes) {
-                var label = node.text.ifEmpty { node.contentDescription }
-                if (label.isEmpty() && !node.isClickable && !node.isEditable && !node.isScrollable) continue
+    var label = node.text.ifEmpty { node.contentDescription }
+    if (label.isEmpty() && node.hintText.isNotEmpty()) label = "hint: ${node.hintText}"
+    if (label.isEmpty() && !node.isClickable && !node.isEditable && !node.isScrollable) continue
                 if (label.length > 200) label = label.take(200) + "..."
                 val tags = buildList {
                     if (node.isClickable) add("clickable")
