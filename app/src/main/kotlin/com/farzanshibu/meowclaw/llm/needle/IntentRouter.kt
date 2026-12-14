@@ -100,8 +100,8 @@ class IntentRouter(private val engine: NeedleEngine) {
         val QUICK_ACTIONS = setOf(
             "open_app", "make_call", "send_sms", "send_email", "set_alarm", "set_timer",
             "set_volume", "set_brightness", "search_contact", "open_url", "set_flashlight", "media_control",
-            "adjust_volume", "read_notifications", "get_device_status", "web_search",
-        )
+                "adjust_volume", "read_notifications", "get_device_status", "web_search", "save_memory",
+)
 
         private val SCREEN_VERBS = Regex(
             "\\b(search|find|look (up|for)|play|type|scroll|tap|click|press|navigate|browse|order|book|buy|" +
