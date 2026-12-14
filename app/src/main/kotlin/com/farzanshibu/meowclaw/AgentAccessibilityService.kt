@@ -35,6 +35,7 @@ data class UiNode(
     val isFocused: Boolean,
     val bounds: Rect,
     val depth: Int,
+    val hintText: String = "",
 )
 
 /**
