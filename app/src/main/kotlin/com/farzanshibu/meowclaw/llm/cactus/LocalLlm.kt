@@ -75,13 +75,13 @@ class LocalLlm(private val context: Context, private val models: LocalModelManag
     }
 
     private fun load(model: LocalModel) {
-    // --- DEBUG: Print exactly what is in the folder ---
-    val dirFiles = models.dir(model).listFiles()?.joinToString(", ") { it.name } ?: "EMPTY OR FOLDER MISSING"
-    Log.e("CactusDebug", "Files in ${model.id} folder: $dirFiles")
-    // --------------------------------------------------
-    
-    val path = models.dir(model).absolutePath
-    val telemetryDir = File(context.filesDir, "cactus").apply { mkdirs() }.absolutePath
+        // --- DEBUG: Print exactly what is in the folder ---
+        val dirFiles = models.dir(model).listFiles()?.joinToString(", ") { it.name } ?: "EMPTY OR FOLDER MISSING"
+        Log.e("CactusDebug", "Files in ${model.id} folder: $dirFiles")
+        // --------------------------------------------------
+
+        val path = models.dir(model).absolutePath
+        val telemetryDir = File(context.filesDir, "cactus").apply { mkdirs() }.absolutePath
         handle = when (model.runtime) {
             Runtime.V1 -> {
                 CactusV1Native.nativeSetCacheDir(telemetryDir)
@@ -117,17 +117,17 @@ class LocalLlm(private val context: Context, private val models: LocalModelManag
      * [tools] are OpenAI-style function schemas; calls come back in [LocalResult.calls].
      */
     suspend fun complete(
-    model: LocalModel,
-    system: String?,
-    turns: List<ChatTurn>,
-    images: List<String> = emptyList(),
-    tools: JsonArray? = null,
-    maxTokens: Int = 512,
-    temperature: Double = 0.2,
-    forceTools: Boolean = false,
-    pcmData: ByteArray? = null, // <--- ADD THIS LINE
-    onToken: ((String) -> Unit)? = null,
-): LocalResult = mutex.withLock {
+        model: LocalModel,
+        system: String?,
+        turns: List<ChatTurn>,
+        images: List<String> = emptyList(),
+        tools: JsonArray? = null,
+        maxTokens: Int = 512,
+        temperature: Double = 0.2,
+        forceTools: Boolean = false,
+        pcmData: ByteArray? = null,
+        onToken: ((String) -> Unit)? = null,
+    ): LocalResult = mutex.withLock {
         val generating = AtomicLong(0L)
         // Stop generation the moment the caller is cancelled (the STOP button).
         val stop = {
@@ -163,10 +163,10 @@ class LocalLlm(private val context: Context, private val models: LocalModelManag
                 // Cancelled while loading or resetting: don't start a generation nobody will stop.
                 ensureActive()
                 val raw = when (runtime) {
-    Runtime.V1 -> CactusV1Native.nativeComplete(h, messages, options, toolsJson, callback, pcmData) // <--- Changed null to pcmData
-    Runtime.V2 -> {
-        val buffer = ByteArray(RESPONSE_BUFFER)
-        val n = CactusV2Native.nativeComplete(h, messages, buffer, options, toolsJson, callback, pcmData) // <--- Changed null to pcmData
+                    Runtime.V1 -> CactusV1Native.nativeComplete(h, messages, options, toolsJson, callback, pcmData)
+                    Runtime.V2 -> {
+                        val buffer = ByteArray(RESPONSE_BUFFER)
+                        val n = CactusV2Native.nativeComplete(h, messages, buffer, options, toolsJson, callback, pcmData)
                         if (n < 0) throw LlmException("On-device generation failed: ${lastError(runtime)}")
                         buffer.decodeToString(0, buffer.indexOf(0).let { if (it < 0) n.coerceAtMost(buffer.size) else it })
                     }
