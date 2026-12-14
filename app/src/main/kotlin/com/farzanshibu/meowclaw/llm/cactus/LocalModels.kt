@@ -46,12 +46,6 @@ data class LocalModel(
 object LocalModelCatalog {
     val models = listOf(
         LocalModel(
-            "whistle-stt", "Whistle STT", Runtime.V1, "whistle",
-            "main", "whistle.cact", 0,
-            "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
-            audio = true, note = "Ultra-fast on-device speech-to-text.",
-        ),
-        LocalModel(
             "gemma-4-e2b", "Gemma 4 E2B", Runtime.V2, "gemma-4-E2B-it",
             "b305fe22361c50a28b8705e0d13349e5a93999b9", "gemma-4-e2b-it-cq2.zip", 2_278_035_905,
             "d0cc5bb7e611ae793032f9c7ed1f71023a3ec96111c0e75e44bbfb0c52a4d160",
@@ -154,41 +148,15 @@ class LocalModelManager(context: Context) {
                 set(model.id, ModelState.Extracting)
 
                 val target = dir(model)
+                target.deleteRecursively()
+                target.mkdirs()
 
-                if (model.file.endsWith(".cact")) {
-                    target.deleteRecursively()
-                    target.mkdirs()
-                    if (!zip.renameTo(File(target, model.file))) {
-                        error("Could not move the CACT model to its target directory")
-                    }
-
-                    // Hardcode the config.txt specifically for Whistle
-                    val configTxtFile = File(target, "config.txt")
-                    configTxtFile.writeText(
-                        """
-                        model_type=whistle
-                        weights_version=2.0.0
-                        engine=Cactus-Compute/needle3
-                        name_or_path=Cactus-Compute/whistle
-                        sample_rate=16000
-                        max_audio_seconds=30
-                        encoder_frame_ms=80
-                        attention=gqa
-                        mlp=hadamard
-                        weights=${model.file}
-                        """.trimIndent()
-                    )
-                    Log.d(TAG, "Successfully created hardcoded config.txt for ${model.id}")
-                } else {
-                    target.deleteRecursively()
-                    target.mkdirs()
-                    val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
-                    unzip(zip, staging)
-                    val bundle = promoteSingleRoot(staging)
-                    check(File(bundle, "config.txt").isFile) { "Archive has no config.txt" }
-                    check(bundle.renameTo(target)) { "Could not install the model" }
-                    staging.deleteRecursively()
-                }
+                val staging = File(root, ".${model.id}.staging").apply { deleteRecursively(); mkdirs() }
+                unzip(zip, staging)
+                val bundle = promoteSingleRoot(staging)
+                check(File(bundle, "config.txt").isFile) { "Archive has no config.txt" }
+                check(bundle.renameTo(target)) { "Could not install the model" }
+                staging.deleteRecursively()
 
                 zip.delete()
                 set(model.id, ModelState.Ready)
@@ -224,7 +192,6 @@ class LocalModelManager(context: Context) {
 
     /** Resumable download with SHA-256 verification. */
     private suspend fun fetch(model: LocalModel, zip: File) {
-        // If the file exists AND perfectly matches the hash, skip downloading.
         if (zip.isFile && sha256(zip) == model.sha256) return
 
         val existing = if (zip.isFile) zip.length() else 0L
@@ -284,7 +251,6 @@ class LocalModelManager(context: Context) {
                 currentCoroutineContext().ensureActive()
                 val entry = zin.nextEntry ?: break
                 val out = File(dest, entry.name)
-                // Zip-slip guard.
                 check(out.canonicalPath.startsWith(canonical)) { "Unsafe path in archive: ${entry.name}" }
                 if (entry.isDirectory) out.mkdirs() else {
                     out.parentFile?.mkdirs()
