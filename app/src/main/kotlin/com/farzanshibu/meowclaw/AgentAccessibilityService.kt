@@ -86,9 +86,10 @@ class AgentAccessibilityService : AccessibilityService() {
         val rect = Rect().also(node::getBoundsInScreen)
         val visible = node.isVisibleToUser && rect.width() > 0 && rect.height() > 0
         if (visible) {
-            val text = node.text?.toString().orEmpty()
-            val desc = node.contentDescription?.toString().orEmpty()
-            if (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable || node.isScrollable) {
+    val text = node.text?.toString().orEmpty()
+    val desc = node.contentDescription?.toString().orEmpty()
+    val hint = node.hintText?.toString().orEmpty()
+    if (text.isNotEmpty() || desc.isNotEmpty() || hint.isNotEmpty() || node.isClickable || node.isEditable || node.isScrollable) {
                 out += UiNode(
                     index = out.size,
                     text = text,
