@@ -186,7 +186,8 @@ If the wanted item is not on screen, scroll or press_back to a parent page. Call
         ToolSpec("search_contact", "Look up a contact's number or email", mapOf("query" to (S to "name")), listOf("query")),
         ToolSpec("open_url", "Open a website", mapOf("url" to (S to "web address")), listOf("url")),
         ToolSpec("read_screen", "Describe what is on the screen now"),
-    )
+        ToolSpec("save_memory", "Save a lasting fact or preference about the user (name, preferences, routines, contacts) to persistent memory", mapOf("fact" to (S to "the fact to remember")), listOf("fact")),
+)
 
     /** One UI step for on-device models with native function calling. */
     val TASK_TOOLS = listOf(
