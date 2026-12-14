@@ -186,11 +186,12 @@ class AgentAccessibilityService : AccessibilityService() {
     } ?: false
 
     private fun findNode(node: AccessibilityNodeInfo, target: String, exact: Boolean, skipEditable: Boolean): AccessibilityNodeInfo? {
-        val text = node.text?.toString().orEmpty()
-        val desc = node.contentDescription?.toString().orEmpty()
-        val matches = if (exact) text.equals(target, true) || desc.equals(target, true)
-        else text.contains(target, true) || desc.contains(target, true)
-        if (matches && (!skipEditable || !node.isEditable) && node.isVisibleToUser) return node
+    val text = node.text?.toString().orEmpty()
+    val desc = node.contentDescription?.toString().orEmpty()
+    val hint = node.hintText?.toString().orEmpty()
+    val matches = if (exact) text.equals(target, true) || desc.equals(target, true) || hint.equals(target, true)
+    else text.contains(target, true) || desc.contains(target, true) || hint.contains(target, true)
+    if (matches && (!skipEditable || !node.isEditable) && node.isVisibleToUser) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             findNode(child, target, exact, skipEditable)?.let { return it }
