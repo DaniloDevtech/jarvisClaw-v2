@@ -255,7 +255,12 @@ private val REMEMBER_PREFIX = Regex(
                     obj("url" to url)
                 }
                 "read_screen" -> JsonObject(emptyMap())
-                else -> return null
+"save_memory" -> {
+    val fact = a.str("fact")?.trim().orEmpty()
+    if (fact.length < 3) return null
+    obj("fact" to fact)
+}
+else -> return null
             }
             return AgentAction(action = call.name, params = params, response = "")
         }
