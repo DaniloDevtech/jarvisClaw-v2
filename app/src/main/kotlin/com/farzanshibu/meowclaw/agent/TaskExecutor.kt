@@ -152,7 +152,7 @@ class TaskExecutor(private val graph: AppGraph) {
                 val steer = if (updates.isEmpty()) "" else
                     "\n\nUSER UPDATES DURING THE TASK (newest last; they override the task where they conflict):\n" +
                         updates.joinToString("\n") { "- $it" }
-                val memory = graph.memory.getRelevantContext(goal)
+                val memory = graph.memory.getAllContext()
                 val memoryBlock = if (memory.isNotEmpty()) "\n\nUSER CONTEXT (Remember this!):\n$memory\n" else ""
                 val prompt = "TASK: $goal$memoryBlock$steer\n\nCURRENT SCREEN TEXT DUMP:\n$screen$previous$failureHint\n" +
                     "Step ${step + 1}/$maxSteps. Look at the text dump and coordinates. What is the next action?"
