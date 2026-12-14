@@ -12,9 +12,9 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 class WhistleEngine(
-    private val localLlm: LocalLlm, 
+    private val localLlm: LocalLlm,
     private val models: LocalModelManager,
-    private val toaster: Toaster // <--- ADDED TOASTER
+    private val toaster: Toaster
 ) {
 
     @SuppressLint("MissingPermission")
@@ -49,9 +49,9 @@ class WhistleEngine(
         val buffer = ByteArray(bufferSize)
 
         try {
-            toaster.show("Listening...") // <--- VISUAL FEEDBACK
+            toaster.show("Listening...")
             recorder.startRecording()
-            
+
             val endTime = System.currentTimeMillis() + 4000
             while (System.currentTimeMillis() < endTime) {
                 val read = recorder.read(buffer, 0, buffer.size)
@@ -72,32 +72,32 @@ class WhistleEngine(
             toaster.show("No audio recorded!")
             return@withContext null
         }
-        
-        toaster.show("Transcribing ${pcmBytes.size / 1000} KB...") // <--- VISUAL FEEDBACK
+
+        toaster.show("Transcribing ${pcmBytes.size / 1000} KB...")
 
         try {
             val turns = listOf(ChatTurn("user", "Transcribe this audio."))
-            
+
             val result = localLlm.complete(
                 model = model,
                 system = null,
                 turns = turns,
                 pcmData = pcmBytes
             )
-            
+
             if (result.text.isBlank()) {
                 toaster.show("Cactus returned empty text.")
                 return@withContext null
             }
-            
-            toaster.show("Heard: ${result.text}") // <--- VISUAL FEEDBACK
+
+            toaster.show("Heard: ${result.text}")
             return@withContext result.text
-            
+
         } catch (e: Exception) {
-    val msg = e.message ?: "Unknown error"
-    Log.e("WhistleEngine", "FULL ERROR: $msg") // <--- This will be in Logcat
-    toaster.show("Cactus: ${msg.take(30)}")    // <--- Shorter toast
-    return@withContext null
-}
+            val msg = e.message ?: "Unknown error"
+            Log.e("WhistleEngine", "FULL ERROR: $msg")
+            toaster.show("Cactus: ${msg.take(30)}")
+            return@withContext null
+        }
     }
 }
