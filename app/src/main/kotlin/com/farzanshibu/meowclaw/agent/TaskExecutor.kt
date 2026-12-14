@@ -191,9 +191,10 @@ dbg("=== STEP ${step + 1} | SCREEN (${screen.length} chars) ===\n$screen")
                 }
 
                 val action = parsed["action"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() } ?: "done"
-                val params = parsed["params"]?.let { runCatching { it.jsonObject }.getOrNull() } ?: JsonObject(emptyMap())
-                val reasoning = parsed["reasoning"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }.orEmpty()
-                val isComplete = parsed["is_complete"]?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } == true
+val params = parsed["params"]?.let { runCatching { it.jsonObject }.getOrNull() } ?: JsonObject(emptyMap())
+val reasoning = parsed["reasoning"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }.orEmpty()
+val isComplete = parsed["is_complete"]?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } == true
+dbg("=== STEP ${step + 1} | DECISION: action=$action params=$params reasoning=$reasoning isComplete=$isComplete ===")
                 onProgress("Step ${step + 1}: $reasoning")
                 step++
 
