@@ -140,9 +140,11 @@ private val REMEMBER_PREFIX = Regex(
 
         /** Requests that need the screen-driving LLM loop; checked before Needle runs. */
         fun screenTaskReason(text: String): String? {
-            val lower = text.lowercase()
-            // "set volume to 40 and brightness to 20" is two simple actions, still multi-step.
-            if (SEQUENCE.containsMatchIn(lower)) return "Request has several steps"
+    val lower = text.lowercase()
+    // Memory writes are quick actions, never screen tasks.
+    if (REMEMBER_PREFIX.containsMatchIn(lower)) return null
+    // "set volume to 40 and brightness to 20" is two simple actions, still multi-step.
+    if (SEQUENCE.containsMatchIn(lower)) return "Request has several steps"
             if (SCREEN_VERBS.containsMatchIn(lower) && !DIRECT_DEVICE.containsMatchIn(lower)) {
                 return "Request needs screen navigation"
             }
