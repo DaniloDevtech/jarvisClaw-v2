@@ -712,4 +712,77 @@ fun openAppInfo(context: Context) {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).newTask(),
     )
 }
+@Composable
+fun MemorySection() {
+    val context = LocalContext.current
+    val g = context.graph
+    val c = Brutal.colors
+    var facts by remember { mutableStateOf(g.memory.listFacts()) }
+    var addFact by remember { mutableStateOf("") }
 
+    Section(
+        "Memory · things Jarvis remembers",
+        c.green,
+        "Saved by saying \"remember that…\" or \"note that…\". Injected into every chat and task.",
+    ) {
+        if (facts.isEmpty()) {
+            Text(
+                "Nothing saved yet. Say \"remember that …\" in agent mode.",
+                fontSize = 13.sp, color = c.muted,
+            )
+        } else {
+            facts.forEach { fact ->
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp)
+                        .brutal(c.surface, c.ink, c.shadow, 8.dp, shadowOffset = 0.dp, border = 2.dp)
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(fact, Modifier.weight(1f), fontSize = 13.sp, color = c.ink)
+                    Box(
+                        Modifier.size(32.dp).clickable {
+                            if (g.memory.deleteFact(fact)) {
+                                facts = g.memory.listFacts()
+                                g.toaster.show("Deleted")
+                            }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Delete, "Delete", tint = c.red)
+                    }
+                }
+            }
+            BrutalButton(
+                {
+                    g.memory.clear()
+                    facts = emptyList()
+                    g.toaster.show("Memory cleared")
+                },
+                Modifier.fillMaxWidth(), fill = c.red,
+            ) {
+                Icon(Icons.Rounded.Delete, null)
+                Spacer(Modifier.width(6.dp))
+                Text("CLEAR ALL · ${facts.size} FACTS")
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BrutalTextField(addFact, { addFact = it }, "Add a fact", Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            BrutalButton(
+                {
+                    val clean = addFact.trim()
+                    if (clean.length >= 3) {
+                        g.memory.saveFact(clean)
+                        addFact = ""
+                        facts = g.memory.listFacts()
+                        g.toaster.show("Saved")
+                    }
+                },
+                enabled = addFact.trim().length >= 3, fill = c.green,
+            ) { Text("ADD") }
+        }
+    }
+}
