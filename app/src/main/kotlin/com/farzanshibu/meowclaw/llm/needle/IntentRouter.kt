@@ -285,8 +285,12 @@ else -> return null
          * before Needle, which confuses some of them ("pause the music" → volume 0).
          */
         fun keywordAction(query: String): AgentAction? {
-            val q = query.trim()
-            val call: NeedleCall = when {
+    val q = query.trim()
+    REMEMBER_PREFIX.find(q)?.let { m ->
+        val fact = m.groupValues[4].trim().trimEnd('.', '!')
+        if (fact.length >= 3) return AgentAction("save_memory", obj("fact" to fact), "")
+    }
+    val call: NeedleCall = when {
                 MEDIA_COMMAND.matches(q) || TRACK_STEP.matches(q) -> NeedleCall("media_control", JsonObject(emptyMap()))
                 FLASHLIGHT.containsMatchIn(q) && q.split(' ').size <= 6 -> NeedleCall("set_flashlight", JsonObject(emptyMap()))
                 VOLUME_STEP.matches(q) -> NeedleCall("adjust_volume", JsonObject(emptyMap()))
