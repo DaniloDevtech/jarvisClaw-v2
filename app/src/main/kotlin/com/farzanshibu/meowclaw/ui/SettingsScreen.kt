@@ -117,13 +117,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 BrainSection(settings) { message -> scope.launch { snackbar.showSnackbar(message) } }
-                OnDeviceSection(settings)
-                ControlSection()
+OnDeviceSection(settings)
+ControlSection()
 
-                 // ADD THIS LINE:
-                 VoiceSection(settings) 
+VoiceSection(settings)
 
-                    Section("Look", c.pink) {
+MemorySection()   // <-- ADD THIS
+
+Section("Look", c.pink) {
                     // ...
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
