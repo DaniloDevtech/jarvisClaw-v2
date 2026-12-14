@@ -125,7 +125,9 @@ class AgentBrain(private val graph: AppGraph) {
             return act(task, listener, source, System.currentTimeMillis() - started)
         }
 
-        val system = if (mode == Mode.AGENT) Prompts.AGENT_SYSTEM else Prompts.CHAT_SYSTEM
+        val memory = graph.memory.getAllContext()
+val memorySuffix = if (memory.isNotEmpty()) "\n\nThings you remember about the user:\n$memory" else ""
+val system = (if (mode == Mode.AGENT) Prompts.AGENT_SYSTEM else Prompts.CHAT_SYSTEM) + memorySuffix
         val visible = StringBuilder()
         val reply = graph.language.streamChat(
             system, history.snapshot(),
