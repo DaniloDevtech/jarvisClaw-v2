@@ -104,6 +104,8 @@ class TaskExecutor(private val graph: AppGraph) {
                     lastFailedAction = ""
                 }
                 val screen = graph.screen.describe(goal, graph.settings.current.useScreenCompression)
+dbg("=== STEP ${step + 1} | GOAL: $goal ===")
+dbg("=== STEP ${step + 1} | SCREEN (${screen.length} chars) ===\n$screen")
 
                 // Clauses the screen clearly satisfies run without a model call,
                 // unless the user has since changed what they want.
