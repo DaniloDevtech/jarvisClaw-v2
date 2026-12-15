@@ -197,10 +197,27 @@ val params = parsed["params"]?.let { runCatching { it.jsonObject }.getOrNull() }
 val reasoning = parsed["reasoning"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }.orEmpty()
 val isComplete = parsed["is_complete"]?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } == true
 dbg("=== STEP ${step + 1} | DECISION: action=$action params=$params reasoning=$reasoning isComplete=$isComplete ===")
-                onProgress("Step ${step + 1}: $reasoning")
-                step++
+onProgress("Step ${step + 1}: $reasoning")
+step++
 
-                sameActionCount = if (action == lastAction) sameActionCount + 1 else 1
+// Same-index click guard: three clicks on the same element in a row → press back.
+if (action == "click_element") {
+    val idxNorm = params.int("index")?.toString()
+    if (idxNorm != null && idxNorm == lastClickedIndex) sameIndexClickCount++ else sameIndexClickCount = 1
+    lastClickedIndex = idxNorm
+    if (sameIndexClickCount >= 3) {
+        results += "Clicked index $idxNorm three times in a row — pressing back."
+        onProgress("Stuck on same element — pressing back")
+        graph.input.global("back")
+        delay(1500)
+        lastAction = "press_back"
+        sameIndexClickCount = 0
+        lastClickedIndex = null
+        continue
+    }
+}
+
+sameActionCount = if (action == lastAction) sameActionCount + 1 else 1
                 val repeatLimit = when (action) {
                     "press_enter", "wait" -> 2
                     "scroll", "swipe", "scroll_at" -> 3
