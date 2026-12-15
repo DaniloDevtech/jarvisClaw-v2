@@ -77,8 +77,10 @@ class ScreenReader {
     if (label.isEmpty() && node.hintText.isNotEmpty()) label = "hint: ${node.hintText}"
     val lower = label.lowercase()
                 if ("battery" in lower || "percent" in lower || "do not disturb" in lower ||
-                    "three bars" in lower || STATUS_NOISE.matches(lower)
-                ) continue
+    "three bars" in lower || STATUS_NOISE.matches(lower)
+) continue
+// Skip keyboard keys: single-letter labels below the content area are keyboard noise
+if (label.length == 1 && label[0].isLetter() && !node.isEditable) continue
                 if (label.isEmpty() && !node.isClickable && !node.isEditable && !node.isScrollable) continue
                 if (label.length > 50) label = label.take(50) + "..."
                 val tags = buildList {
