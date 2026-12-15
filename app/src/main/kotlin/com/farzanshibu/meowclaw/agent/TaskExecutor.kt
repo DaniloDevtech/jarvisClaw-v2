@@ -68,10 +68,12 @@ class TaskExecutor(private val graph: AppGraph) {
             }
 
             var lastAction = ""
-            var sameActionCount = 0
-            var consecutiveFailures = 0
-            var lastFailedAction = ""
-            val executed = mutableListOf<ActionStep>()
+var sameActionCount = 0
+var consecutiveFailures = 0
+var lastFailedAction = ""
+var lastClickedIndex: String? = null
+var sameIndexClickCount = 0
+val executed = mutableListOf<ActionStep>()
 
             val shortcut = navigationShortcut(goal)
             if (shortcut != null) {
