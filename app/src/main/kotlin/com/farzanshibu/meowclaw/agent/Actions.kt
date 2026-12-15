@@ -17,6 +17,11 @@ internal fun JsonObject.str(key: String): String? =
 internal fun JsonObject.num(key: String): Double? =
     this[key]?.let { runCatching { it.jsonPrimitive.doubleOrNull ?: it.jsonPrimitive.contentOrNull?.toDoubleOrNull() }.getOrNull() }
 
+/** Reads an int, tolerating the decoration the model copies from the screen dump: "[23]", "\"23\"", "#23". */
+internal fun JsonObject.int(key: String): Int? =
+    this[key]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+        ?.trim()?.trim('"', '\'', '[', ']', '#', ' ')?.toIntOrNull()
+
 internal fun JsonObject.strings(key: String): List<String> =
     (this[key] as? JsonArray)?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
         ?: str(key)?.split('+', ',')?.map { it.trim() }?.filter { it.isNotEmpty() }
