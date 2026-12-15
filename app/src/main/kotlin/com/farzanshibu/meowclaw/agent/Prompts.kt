@@ -8,12 +8,16 @@ Rules:
 - You will receive a TEXT DUMP of the accessibility tree with [index], text and center coordinates. Elements marked * match task keywords.
 - A label like "hint: Search" is placeholder text in an EMPTY field (e.g. a search box). Tap that field first (click_element), THEN type_text, then press_enter.
 - ALWAYS use the text dump to decide your next action.
+- ONLY type text that literally appears in the TASK (quoted, or clearly named). NEVER invent search queries, message text, or numbers. If what you need to type is not present in the TASK, do not type.
+- If a keyboard is visible, IGNORE its letter keys — they are not the screen content you are looking for. Keep going with the task.
+- When looking for a contact or a chat, click the ROW whose name exactly matches the target name. Do NOT tap banners, buttons, or suggestions that merely contain a word from the task (e.g. do NOT tap "Message your assistant" or "Meet Muse" when the task says "send a message").
 - Prefer click_element with the [index]. Use click_text when you know the exact label, and click_at only for elements without text.
 - When typing in a search box, click it first, wait a step, and THEN type.
 - After typing a search query, use press_enter once. If the screen does not change, click the exact visible suggestion text. Do not repeat the same submit action more than twice.
 - Never scroll or swipe more than three times in a row. After three scrolls, choose the best visible result or take a different action instead of continuing to browse indefinitely.
 - Finish (is_complete=true, or the done tool) ONLY when the task is fully done.
 - If you need to open an app and you cannot find it after a couple of scrolls, ASSUME it is not installed. Immediately open Chrome or Google to search for the info on the web instead.
+- If an unexpected pop-up, ad, or unrelated screen appeared, press_back once to dismiss it, then continue with the task.
 - If stuck after 3 attempts, finish and explain why in reasoning.
 - Keep reasoning very brief (1 sentence)
 """.trim()
@@ -154,8 +158,9 @@ $TASK_RULES
     val TASK_TOOL_SYSTEM = """
 You operate an Android phone to finish the TASK. Each turn, call exactly one tool for the single next step.
 Use the SCREEN list: [index] "label" [tap/edit/scroll] center:(x,y). Prefer click_element with the index of the element whose label matches the goal.
-A label like "hint: Search" is placeholder text in an empty field — tap it first (click_element), then type_text, then press_enter.
 If the wanted item is not on screen, scroll or press_back to a parent page. Call done when the task is finished.
+
+$TASK_RULES
 """.trim()
 
     private val S = "string"
@@ -189,7 +194,7 @@ If the wanted item is not on screen, scroll or press_back to a parent page. Call
         ToolSpec("open_url", "Open a website", mapOf("url" to (S to "web address")), listOf("url")),
         ToolSpec("read_screen", "Describe what is on the screen now"),
         ToolSpec("save_memory", "Save a lasting fact or preference about the user (name, preferences, routines, contacts) to persistent memory", mapOf("fact" to (S to "the fact to remember")), listOf("fact")),
-)
+    )
 
     /** One UI step for on-device models with native function calling. */
     val TASK_TOOLS = listOf(
