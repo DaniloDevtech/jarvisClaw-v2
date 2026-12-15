@@ -325,7 +325,7 @@ dbg("=== STEP ${step + 1} | OUTCOME: success=${outcome.success} msg=${outcome.me
             }.getOrNull()
             if (parsed != null) return parsed to tokens
             Log.w(TAG, "Unparseable step (attempt ${attempt + 1}): ${response.content.take(300)}")
-dbg("=== STEP ${step + 1} | UNPARSEABLE attempt ${attempt + 1}: ${response.content.take(300)} ===")
+dbg("=== UNPARSEABLE attempt ${attempt + 1}: ${response.content.take(300)} ===")
             delay(2_000)
         }
         return null to tokens
