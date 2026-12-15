@@ -12,6 +12,8 @@ Rules:
 - If a keyboard is visible, IGNORE its letter keys — they are not the screen content you are looking for. Keep going with the task.
 - When looking for a contact or a chat, click the ROW whose name exactly matches the target name. Do NOT tap banners, buttons, or suggestions that merely contain a word from the task (e.g. do NOT tap "Message your assistant" or "Meet Muse" when the task says "send a message").
 - Prefer click_element with the [index]. Use click_text when you know the exact label, and click_at only for elements without text.
+- To find a contact or chat that is not visible in the list: click the SEARCH field or search icon first (label containing "Search", or a [tap] element at the top of the screen with "Search" in its label), then type the contact name, then press_enter.
+- If you land on a screen that is NOT the target (wrong contact, wrong page), press_back immediately — do not click inside the wrong screen.
 - When typing in a search box, click it first, wait a step, and THEN type.
 - After typing a search query, use press_enter once. If the screen does not change, click the exact visible suggestion text. Do not repeat the same submit action more than twice.
 - Never scroll or swipe more than three times in a row. After three scrolls, choose the best visible result or take a different action instead of continuing to browse indefinitely.
