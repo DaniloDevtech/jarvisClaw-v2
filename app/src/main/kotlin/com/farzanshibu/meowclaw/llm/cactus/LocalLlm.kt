@@ -149,15 +149,18 @@ class LocalLlm(private val context: Context, private val models: LocalModelManag
                     Runtime.V2 -> CactusV2Native.nativeReset(h)
                 }
                 val messages = messagesJson(system, turns, images)
-                val options = buildJsonObject {
-                    put("max_tokens", maxTokens)
-                    put("temperature", temperature)
-                    put("auto_handoff", false)
-                    put("enable_thinking_if_supported", false)
-                    if (tools != null) put("tool_rag_top_k", 0)
-                    // Constrains decoding to a well-formed tool call.
-                    if (tools != null && forceTools) put("force_tools", true)
-                }.toString()
+                // Tool calling needs near-deterministic decoding; a high temperature
+// makes small models degenerate into token-repetition loops.
+val effectiveTemp = if (tools != null) minOf(temperature, 0.15) else temperature
+val options = buildJsonObject {
+    put("max_tokens", maxTokens)
+    put("temperature", effectiveTemp)
+    put("auto_handoff", false)
+    put("enable_thinking_if_supported", false)
+    if (tools != null) put("tool_rag_top_k", 0)
+    // Constrains decoding to a well-formed tool call.
+    if (tools != null && forceTools) put("force_tools", true)
+}.toString()
                 val toolsJson = tools?.toString()
                 val callback = onToken?.let { cb -> CactusTokenCallback { token, _ -> cb(token) } }
                 // Cancelled while loading or resetting: don't start a generation nobody will stop.
