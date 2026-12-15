@@ -5,7 +5,7 @@ import com.farzanshibu.meowclaw.llm.ToolSpec
 object Prompts {
     private val TASK_RULES = """
 Rules:
-- You will receive a TEXT DUMP of the accessibility tree with [index], text and center coordinates. Elements marked * match task keywords — if one or more elements are marked *, your next action MUST click one of them before clicking any unmarked element.
+- You will receive a TEXT DUMP of the accessibility tree with [index], text and center coordinates. Elements marked * matched the task keywords. When several elements are marked *, pick the one whose visible label matches the person, app, or item named in the TASK (e.g. a contact called "Agu"), NOT generic words like "message", "notification", "Archived", or the app name. When a contact appears as a row with an avatar and a name, click the row or the name text — not the avatar picture.
 - A label like "hint: Search" is placeholder text in an EMPTY field (e.g. a search box). Tap that field first (click_element), THEN type_text, then press_enter.
 - ALWAYS use the text dump to decide your next action.
 - ONLY type text that literally appears in the TASK (quoted, or clearly named). NEVER invent search queries, message text, or numbers. If what you need to type is not present in the TASK, do not type.
