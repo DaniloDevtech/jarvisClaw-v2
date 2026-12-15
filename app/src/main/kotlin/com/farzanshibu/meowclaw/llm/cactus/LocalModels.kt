@@ -46,12 +46,12 @@ data class LocalModel(
 object LocalModelCatalog {
     val models = listOf(
         LocalModel(
-            "gemma-4-e4b", "Gemma 4 E4B", Runtime.V2, "gemma-4-E4B-it",
-            "main", "gemma-4-e4b-it-cq2.zip", 0,
-            "SKIP",
-            vision = true, tools = true, audio = true,
-            note = "4B parameters. Best multi-step reasoning. Needs ~5–6 GB free RAM and patience.",
-        ),
+    "gemma-4-e4b", "Gemma 4 E4B", Runtime.V1, "gemma-4-E4B-it",
+    "7f4c5c199434cb9459e00211a2cbc3b2c8884a60", "weights/gemma-4-e4b-it-int4.zip", 6_439_205_261,
+    "dc677c68f2d34fb8765d23d987c4197660c1a258f344463e773bdada9848b5aa",
+    vision = true, tools = true, audio = true,
+    note = "4B parameters. Best multi-step reasoning. Needs ~6 GB free RAM; slow first load.",
+),
         LocalModel(
             "gemma-4-e2b", "Gemma 4 E2B", Runtime.V2, "gemma-4-E2B-it",
             "b305fe22361c50a28b8705e0d13349e5a93999b9", "gemma-4-e2b-it-cq2.zip", 2_278_035_905,
