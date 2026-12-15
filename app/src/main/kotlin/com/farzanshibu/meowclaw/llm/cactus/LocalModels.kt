@@ -46,6 +46,13 @@ data class LocalModel(
 object LocalModelCatalog {
     val models = listOf(
         LocalModel(
+            "gemma-4-e4b", "Gemma 4 E4B", Runtime.V2, "gemma-4-E4B-it",
+            "main", "gemma-4-e4b-it-cq2.zip", 0,
+            "SKIP",
+            vision = true, tools = true, audio = true,
+            note = "4B parameters. Best multi-step reasoning. Needs ~5–6 GB free RAM and patience.",
+        ),
+        LocalModel(
             "gemma-4-e2b", "Gemma 4 E2B", Runtime.V2, "gemma-4-E2B-it",
             "b305fe22361c50a28b8705e0d13349e5a93999b9", "gemma-4-e2b-it-cq2.zip", 2_278_035_905,
             "d0cc5bb7e611ae793032f9c7ed1f71023a3ec96111c0e75e44bbfb0c52a4d160",
@@ -190,9 +197,13 @@ class LocalModelManager(context: Context) {
     /** Bytes on disk for installed bundles and partial downloads. */
     fun usedBytes(): Long = listOf(root, cache).sumOf { dir -> dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
 
-    /** Resumable download with SHA-256 verification. */
+    /** Resumable download with optional SHA-256 verification (skipped when sha256 == "SKIP"). */
     private suspend fun fetch(model: LocalModel, zip: File) {
-        if (zip.isFile && sha256(zip) == model.sha256) return
+        // Skip the download if the file is already here and its hash matches (or is skipped).
+        if (zip.isFile) {
+            val skipVerify = model.sha256.isBlank() || model.sha256 == "SKIP"
+            if (skipVerify || sha256(zip) == model.sha256) return
+        }
 
         val existing = if (zip.isFile) zip.length() else 0L
         val request = Request.Builder().url(model.url)
@@ -225,7 +236,10 @@ class LocalModelManager(context: Context) {
             check(zip.length() == model.sizeBytes) { "Incomplete download" }
         }
 
-        if (sha256(zip) != model.sha256) {
+        val actualSha = sha256(zip)
+        Log.d(TAG, "Model ${model.id} downloaded: size=${zip.length()} sha256=$actualSha")
+        val skipVerify = model.sha256.isBlank() || model.sha256 == "SKIP"
+        if (!skipVerify && actualSha != model.sha256) {
             zip.delete()
             error("Checksum mismatch — download corrupted")
         }
