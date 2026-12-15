@@ -51,8 +51,8 @@ class StepExecutor(private val graph: AppGraph) {
         }
         return when (action) {
             "click_element" -> {
-                val index = params.num("index")?.toInt()
-                val node = index?.let { graph.screen.node(it) }
+    val index = params.int("index")
+    val node = index?.let { graph.screen.node(it) }
                 if (node == null) StepOutcome(false, "No element with index $index on the last screen")
                 else input.clickNode(node).let { StepOutcome(it.success, it.message) }
             }
