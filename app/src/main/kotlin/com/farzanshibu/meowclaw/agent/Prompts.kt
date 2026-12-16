@@ -5,23 +5,16 @@ import com.farzanshibu.meowclaw.llm.ToolSpec
 object Prompts {
     private val TASK_RULES = """
 Rules:
-- You will receive a TEXT DUMP of the accessibility tree with [index], text and center coordinates. Elements marked * matched the task keywords. When several elements are marked *, pick the one whose visible label matches the person, app, or item named in the TASK (e.g. a contact called "Agu"), NOT generic words like "message", "notification", "Archived", or the app name. When a contact appears as a row with an avatar and a name, click the row or the name text — not the avatar picture.
-- A label like "hint: Search" is placeholder text in an EMPTY field (e.g. a search box). Tap that field first (click_element), THEN type_text, then press_enter.
-- ALWAYS use the text dump to decide your next action.
-- ONLY type text that literally appears in the TASK (quoted, or clearly named). NEVER invent search queries, message text, or numbers. If what you need to type is not present in the TASK, do not type.
-- If a keyboard is visible, IGNORE its letter keys — they are not the screen content you are looking for. Keep going with the task.
-- When looking for a contact or a chat, click the ROW whose name exactly matches the target name. Do NOT tap banners, buttons, or suggestions that merely contain a word from the task (e.g. do NOT tap "Message your assistant" or "Meet Muse" when the task says "send a message").
-- Prefer click_element with the [index]. Use click_text when you know the exact label, and click_at only for elements without text.
-- To find a contact or chat that is not visible in the list: click the SEARCH field or search icon first (label containing "Search", or a [tap] element at the top of the screen with "Search" in its label), then type the contact name, then press_enter.
-- If you land on a screen that is NOT the target (wrong contact, wrong page), press_back immediately — do not click inside the wrong screen.
-- When typing in a search box, click it first, wait a step, and THEN type.
-- After typing a search query, use press_enter once. If the screen does not change, click the exact visible suggestion text. Do not repeat the same submit action more than twice.
-- Never scroll or swipe more than three times in a row. After three scrolls, choose the best visible result or take a different action instead of continuing to browse indefinitely.
-- Finish (is_complete=true, or the done tool) ONLY when the task is fully done.
-- If you need to open an app and you cannot find it after a couple of scrolls, ASSUME it is not installed. Immediately open Chrome or Google to search for the info on the web instead.
-- If an unexpected pop-up, ad, or unrelated screen appeared, press_back once to dismiss it, then continue with the task.
-- If stuck after 3 attempts, finish and explain why in reasoning.
-- Keep reasoning very brief (1 sentence)
+- You will receive a TEXT DUMP of the screen with [index], text and center coordinates. Elements marked * matched the task keywords — prefer them when the label matches the TASK.
+- Use the text dump to decide your next action.
+- Prefer click_element with the [index]. When a contact or chat appears as a row, click the name text, not the avatar.
+- To type in a search box: click the field first, then type_text, then press_enter.
+- ONLY type text that literally appears in the TASK. NEVER invent queries or messages.
+- If a keyboard is visible, ignore its letter keys.
+- Never scroll or swipe more than three times in a row.
+- Finish (is_complete=true or done tool) ONLY when the task is fully done.
+- If stuck after 3 attempts, finish and explain why.
+- Keep reasoning to one sentence.
 """.trim()
 
     val AGENT_SYSTEM = """
