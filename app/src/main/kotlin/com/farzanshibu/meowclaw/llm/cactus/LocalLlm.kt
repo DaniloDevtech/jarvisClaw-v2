@@ -151,7 +151,7 @@ class LocalLlm(private val context: Context, private val models: LocalModelManag
                 val messages = messagesJson(system, turns, images)
                 // Tool calling needs near-deterministic decoding; a high temperature
 // makes small models degenerate into token-repetition loops.
-val effectiveTemp = if (tools != null) minOf(temperature, 0.15) else temperature
+val effectiveTemp = temperature
 val options = buildJsonObject {
     put("max_tokens", maxTokens)
     put("temperature", effectiveTemp)
