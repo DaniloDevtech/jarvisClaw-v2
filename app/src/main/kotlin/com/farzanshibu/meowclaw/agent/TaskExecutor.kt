@@ -320,9 +320,13 @@ dbg("=== STEP ${step + 1} | OUTCOME: success=${outcome.success} msg=${outcome.me
                 cloudToolSystem = Prompts.TASK_TOOL_SYSTEM_CLOUD,
             )
             tokens += response.totalTokens
-            val parsed = runCatching {
-                AppJson.parseToJsonElement(com.farzanshibu.meowclaw.llm.LlmClient.extractJson(response.content)).jsonObject
-            }.getOrNull()
+            // Qwen sometimes wraps its tool call in <tool_call>...</tool_call>.
+val rawText = response.content.trim()
+val innerJson = Regex("<tool_call>\\s*(.+?)\\s*</tool_call>", RegexOption.DOT_MATCHES_ALL)
+    .find(rawText)?.groupValues?.get(1) ?: rawText
+val parsed = runCatching {
+    AppJson.parseToJsonElement(com.farzanshibu.meowclaw.llm.LlmClient.extractJson(innerJson)).jsonObject
+}.getOrNull()
             if (parsed != null) return parsed to tokens
             Log.w(TAG, "Unparseable step (attempt ${attempt + 1}): ${response.content.take(300)}")
 dbg("=== UNPARSEABLE attempt ${attempt + 1}: ${response.content.take(300)} ===")
