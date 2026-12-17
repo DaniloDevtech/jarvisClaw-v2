@@ -81,26 +81,30 @@ class TemplateExecutor(private val graph: AppGraph) {
     }
 
     /** WhatsApp's contact-info screen — reached after tapping a chat header name or avatar. */
-    private fun isOnContactCard(): Boolean {
-        val nodes = graph.screen.lastNodes
-        val hasVoice = nodes.any { it.text.equals("Voice", ignoreCase = true) && it.isClickable }
-        val hasVideo = nodes.any { it.text.equals("Video", ignoreCase = true) && it.isClickable }
-        val hasMedia = nodes.any {
-            it.text.contains("Media", ignoreCase = true) && it.text.contains("links", ignoreCase = true)
-        }
-        return hasVoice && hasVideo && hasMedia
+private fun isOnContactCard(): Boolean {
+    val nodes = graph.screen.lastNodes
+    fun hasLabel(label: String): Boolean = nodes.any { n ->
+        n.isClickable &&
+            (n.text.equals(label, ignoreCase = true) || n.contentDescription.equals(label, ignoreCase = true))
     }
+    val hasMedia = nodes.any {
+        it.text.contains("Media", ignoreCase = true) && it.text.contains("links", ignoreCase = true)
+    }
+    return hasLabel("Voice") && hasLabel("Video") && hasMedia
+}
 
-    /** True when already inside the target's chat: editable field present + header name near the top. */
-    private fun isAlreadyInChatWith(target: String): Boolean {
-        val nodes = graph.screen.lastNodes
-        if (nodes.none { it.isEditable }) return false
-        val screenHeight = nodes.maxOfOrNull { it.bounds.bottom } ?: return false
-        val headerThreshold = (screenHeight * 0.15).toInt()
-        return nodes.any { n ->
-            !n.isEditable && n.text.equals(target, ignoreCase = true) && n.bounds.centerY() < headerThreshold
-        }
+/** True when already inside the target's chat: editable field present + header name near the top. */
+private fun isAlreadyInChatWith(target: String): Boolean {
+    val nodes = graph.screen.lastNodes
+    if (nodes.none { it.isEditable }) return false
+    val screenHeight = nodes.maxOfOrNull { it.bounds.bottom } ?: return false
+    val headerThreshold = (screenHeight * 0.15).toInt()
+    return nodes.any { n ->
+        !n.isEditable &&
+            (n.text.equals(target, ignoreCase = true) || n.contentDescription.equals(target, ignoreCase = true)) &&
+            n.bounds.centerY() < headerThreshold
     }
+}
 
     private suspend fun sendMessage(parsed: ParsedGoal, onProgress: (String) -> Unit): TemplateResult {
         val target = parsed.target ?: return TemplateResult.NotApplicable("No target")
