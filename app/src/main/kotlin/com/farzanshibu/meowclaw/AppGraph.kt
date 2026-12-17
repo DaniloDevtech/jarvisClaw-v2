@@ -5,6 +5,7 @@ import android.content.Context
 import com.farzanshibu.meowclaw.agent.ActionHandler
 import com.farzanshibu.meowclaw.agent.AgentBrain
 import com.farzanshibu.meowclaw.agent.AgentController
+import com.farzanshibu.meowclaw.agent.SafetyGate
 import com.farzanshibu.meowclaw.agent.MemoryManager
 import com.farzanshibu.meowclaw.agent.ScreenReader
 import com.farzanshibu.meowclaw.agent.StepExecutor
