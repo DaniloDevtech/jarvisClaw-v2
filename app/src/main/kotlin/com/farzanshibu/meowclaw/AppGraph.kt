@@ -79,8 +79,9 @@ class AppGraph(val context: Context) {
     val router = IntentRouter(needle)
 
     val steps = StepExecutor(this)
-    val taskExecutor = TaskExecutor(this)
-    val actions = ActionHandler(this)
+val taskExecutor = TaskExecutor(this)
+val templateExecutor = TemplateExecutor(this)   // <-- ADD
+val actions = ActionHandler(this)
     val brain = AgentBrain(this)
     val controller = AgentController(this)
     /** Continuous voice: new commands when idle, steering while a task runs. */
