@@ -53,7 +53,14 @@ class AppGraph(val context: Context) {
     val chatHistory = ChatHistoryStore(context)
     val taskHistory = TaskHistoryStore(context)
     val skills = SkillMemory(context)
-    val safetyGate = SafetyGate()   
+val safetyGate by lazy {
+    SafetyGate().also { gate ->
+        gate.onPending = { pending ->
+            if (pending == null) notifier.cancelSafetyGate()
+            else notifier.safetyGate(pending)
+        }
+    }
+}   
 
     // --- JARVIS SOUL (MEMORY) ---
     val memory = MemoryManager(context)
