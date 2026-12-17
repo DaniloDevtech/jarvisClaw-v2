@@ -10,13 +10,9 @@ sealed interface TemplateResult {
     data class Success(val detail: String) : TemplateResult
     data class Failed(val reason: String) : TemplateResult
     data class NotApplicable(val reason: String) : TemplateResult
+    data class Cancelled(val reason: String) : TemplateResult
 }
 
-/**
- * Patch C: deterministic execution for common task shapes. Zero LLM calls.
- * Runs a fixed sequence against the accessibility tree and the app-launcher.
- * On any mismatch it returns Failed/NotApplicable → TaskExecutor falls through to the LLM loop.
- */
 class TemplateExecutor(private val graph: AppGraph) {
 
     suspend fun run(parsed: ParsedGoal, onProgress: (String) -> Unit): TemplateResult {
@@ -49,13 +45,10 @@ class TemplateExecutor(private val graph: AppGraph) {
     private fun findTargetNode(target: String): UiNode? {
         val t = target.trim()
         val nodes = graph.screen.lastNodes
-        // 1. exact text match (the contact name label)
         nodes.firstOrNull { n -> !n.isEditable && n.text.equals(t, ignoreCase = true) }?.let { return it }
-        // 2. text starting with target (short-ish node)
         nodes.firstOrNull { n ->
             !n.isEditable && n.text.startsWith(t, ignoreCase = true) && n.text.length < t.length + 40
         }?.let { return it }
-        // 3. contentDescription match
         nodes.firstOrNull { n -> !n.isEditable && n.contentDescription.equals(t, ignoreCase = true) }?.let { return it }
         return null
     }
@@ -75,36 +68,33 @@ class TemplateExecutor(private val graph: AppGraph) {
         )
     }
 
-    private suspend fun clickNode(node: UiNode): Boolean {
-        val outcome = graph.steps.run("click_element", buildJsonObject { put("index", node.index) })
-        return outcome.success
+    private suspend fun clickNode(node: UiNode): StepOutcome {
+        return graph.steps.run("click_element", buildJsonObject { put("index", node.index) })
     }
 
-    /** WhatsApp's contact-info screen — reached after tapping a chat header name or avatar. */
-private fun isOnContactCard(): Boolean {
-    val nodes = graph.screen.lastNodes
-    fun hasLabel(label: String): Boolean = nodes.any { n ->
-        n.isClickable &&
-            (n.text.equals(label, ignoreCase = true) || n.contentDescription.equals(label, ignoreCase = true))
+    private fun isOnContactCard(): Boolean {
+        val nodes = graph.screen.lastNodes
+        fun hasLabel(label: String): Boolean = nodes.any { n ->
+            n.isClickable &&
+                (n.text.equals(label, ignoreCase = true) || n.contentDescription.equals(label, ignoreCase = true))
+        }
+        val hasMedia = nodes.any {
+            it.text.contains("Media", ignoreCase = true) && it.text.contains("links", ignoreCase = true)
+        }
+        return hasLabel("Voice") && hasLabel("Video") && hasMedia
     }
-    val hasMedia = nodes.any {
-        it.text.contains("Media", ignoreCase = true) && it.text.contains("links", ignoreCase = true)
-    }
-    return hasLabel("Voice") && hasLabel("Video") && hasMedia
-}
 
-/** True when already inside the target's chat: editable field present + header name near the top. */
-private fun isAlreadyInChatWith(target: String): Boolean {
-    val nodes = graph.screen.lastNodes
-    if (nodes.none { it.isEditable }) return false
-    val screenHeight = nodes.maxOfOrNull { it.bounds.bottom } ?: return false
-    val headerThreshold = (screenHeight * 0.15).toInt()
-    return nodes.any { n ->
-        !n.isEditable &&
-            (n.text.equals(target, ignoreCase = true) || n.contentDescription.equals(target, ignoreCase = true)) &&
-            n.bounds.centerY() < headerThreshold
+    private fun isAlreadyInChatWith(target: String): Boolean {
+        val nodes = graph.screen.lastNodes
+        if (nodes.none { it.isEditable }) return false
+        val screenHeight = nodes.maxOfOrNull { it.bounds.bottom } ?: return false
+        val headerThreshold = (screenHeight * 0.15).toInt()
+        return nodes.any { n ->
+            !n.isEditable &&
+                (n.text.equals(target, ignoreCase = true) || n.contentDescription.equals(target, ignoreCase = true)) &&
+                n.bounds.centerY() < headerThreshold
+        }
     }
-}
 
     private suspend fun sendMessage(parsed: ParsedGoal, onProgress: (String) -> Unit): TemplateResult {
         val target = parsed.target ?: return TemplateResult.NotApplicable("No target")
@@ -116,7 +106,6 @@ private fun isAlreadyInChatWith(target: String): Boolean {
 
         graph.screen.describe(null, compressed = false)
 
-        // State check 1: contact card (opened by tapping a header name / avatar) → back to chat list.
         if (isOnContactCard()) {
             onProgress("Pressing back from contact card")
             graph.steps.run("press_back", buildJsonObject { })
@@ -124,7 +113,6 @@ private fun isAlreadyInChatWith(target: String): Boolean {
             graph.screen.describe(null, compressed = false)
         }
 
-        // State check 2: already in the target's chat → skip the find-and-click step.
         if (isAlreadyInChatWith(target)) {
             onProgress("Already in chat with $target")
         } else {
@@ -134,7 +122,8 @@ private fun isAlreadyInChatWith(target: String): Boolean {
                 onProgress("Searching for $target")
                 val searchField = findSearchField()
                     ?: return TemplateResult.NotApplicable("$target not visible, no search field")
-                if (!clickNode(searchField)) return TemplateResult.Failed("Search field click failed")
+                val searchOutcome = clickNode(searchField)
+                if (!searchOutcome.success) return TemplateResult.Failed("Search field click failed")
                 delay(700)
                 val typeOutcome = graph.steps.run("type_text", buildJsonObject { put("text", target) })
                 if (!typeOutcome.success) return TemplateResult.Failed("Search type failed: ${typeOutcome.message}")
@@ -145,7 +134,8 @@ private fun isAlreadyInChatWith(target: String): Boolean {
             }
 
             onProgress("Opening chat with $target")
-            if (!clickNode(targetNode)) return TemplateResult.Failed("Target click failed")
+            val targetOutcome = clickNode(targetNode)
+            if (!targetOutcome.success) return TemplateResult.Failed("Target click failed")
             delay(1500)
             graph.screen.describe(null, compressed = false)
         }
@@ -159,7 +149,11 @@ private fun isAlreadyInChatWith(target: String): Boolean {
         graph.screen.describe(null, compressed = false)
         val sendBtn = findSendButton() ?: return TemplateResult.Failed("No Send button")
         onProgress("Sending")
-        if (!clickNode(sendBtn)) return TemplateResult.Failed("Send click failed")
+        val sendOutcome = clickNode(sendBtn)
+        if (!sendOutcome.success) {
+            return if (sendOutcome.cancelled) TemplateResult.Cancelled("User declined to send")
+            else TemplateResult.Failed("Send click failed")
+        }
         delay(1000)
 
         graph.screen.describe(null, compressed = false)
@@ -184,7 +178,8 @@ private fun isAlreadyInChatWith(target: String): Boolean {
             ?: return TemplateResult.NotApplicable("No search field in ${parsed.app}")
 
         onProgress("Searching ${parsed.app} for \"$query\"")
-        if (!clickNode(searchField)) return TemplateResult.Failed("Search field click failed")
+        val searchOutcome = clickNode(searchField)
+        if (!searchOutcome.success) return TemplateResult.Failed("Search field click failed")
         delay(700)
         val typeOutcome = graph.steps.run("type_text", buildJsonObject { put("text", query) })
         if (!typeOutcome.success) return TemplateResult.Failed("Query type failed: ${typeOutcome.message}")
