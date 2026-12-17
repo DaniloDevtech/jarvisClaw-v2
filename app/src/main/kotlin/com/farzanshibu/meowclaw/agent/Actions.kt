@@ -27,7 +27,7 @@ internal fun JsonObject.strings(key: String): List<String> =
         ?: str(key)?.split('+', ',')?.map { it.trim() }?.filter { it.isNotEmpty() }
         ?: emptyList()
 
-data class StepOutcome(val success: Boolean, val message: String)
+data class StepOutcome(val success: Boolean, val message: String, val cancelled: Boolean = false)
 
 /** Executes one UI step (mouse, keyboard or system action) of a multi-step task. */
 class StepExecutor(private val graph: AppGraph) {
