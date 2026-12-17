@@ -77,10 +77,22 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     fun dumpScreen(): List<UiNode> {
-        val nodes = mutableListOf<UiNode>()
-        forEachForeignRoot<Unit> { traverse(it, nodes, 0); null }
-        return nodes
+    val nodes = mutableListOf<UiNode>()
+    // Only the active app window + keyboard. Excludes:
+    //  - floating overlays (BigMoeOnEdge's mini window — was ~30 nodes of pollution)
+    //  - the status bar (SystemUI notifications, signal strength, our own "Waiting" chip)
+    val list = windows?.filter { it.isActive || it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    if (list.isNullOrEmpty()) {
+        rootInActiveWindow?.let { traverse(it, nodes, 0) }
+    } else {
+        for (w in list) {
+            val root = w.root ?: continue
+            if (root.packageName?.toString() == packageName) continue
+            traverse(root, nodes, 0)
+        }
     }
+    return nodes
+}
 
     private fun traverse(node: AccessibilityNodeInfo, out: MutableList<UiNode>, depth: Int) {
         val rect = Rect().also(node::getBoundsInScreen)
