@@ -53,6 +53,7 @@ class AppGraph(val context: Context) {
     val chatHistory = ChatHistoryStore(context)
     val taskHistory = TaskHistoryStore(context)
     val skills = SkillMemory(context)
+    val safetyGate = SafetyGate()   
 
     // --- JARVIS SOUL (MEMORY) ---
     val memory = MemoryManager(context)
