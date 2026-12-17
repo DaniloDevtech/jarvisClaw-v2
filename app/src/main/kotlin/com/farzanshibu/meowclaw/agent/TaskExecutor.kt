@@ -102,12 +102,17 @@ TaskTemplates.parse(goal)?.let { parsed ->
             ?: ""
     } ===")
     if (tResult is TemplateResult.Success) {
-        results += tResult.detail
-        onProgress("Task complete.")
-        return finish(goal, "Success", totalTokens, step + 1, results, "Task Completed",
-            tResult.detail, "Task Complete!", "Done — ${tResult.detail}")
-    }
-    // Failed or NotApplicable → fall through to the LLM loop unchanged.
+    results += tResult.detail
+    onProgress("Task complete.")
+    return finish(goal, "Success", totalTokens, step + 1, results, "Task Completed",
+        tResult.detail, "Task Complete!", "Done — ${tResult.detail}")
+} else if (tResult is TemplateResult.Cancelled) {
+    results += "Cancelled: ${tResult.reason}"
+    onProgress("Cancelled by user.")
+    return finish(goal, "Cancelled", totalTokens, step + 1, results, "Task Cancelled",
+        tResult.reason, "Task Cancelled", "Cancelled by user.")
+}
+// Failed or NotApplicable → fall through to the LLM loop unchanged.
 }
 // --- End Patch C ---
 
