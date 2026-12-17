@@ -92,8 +92,12 @@ class LlmClient(private val settings: () -> AppSettings) {
                 }
             })
             put("temperature", s.temperature)
-            put("max_tokens", effectiveMaxTokens(s))
-            if (stream) put("stream", true)
+put("max_tokens", effectiveMaxTokens(s))
+if (stream) put("stream", true)
+// Local llama.cpp-style servers (BigMoeOnEdge, llama-server) default reasoning ON for API
+// calls: the model's thinking goes into `reasoning_content` and `content` stays empty,
+// so streaming chat hangs waiting for visible text. Disable only for local endpoints.
+if (stream && AppSettings.isLocalEndpoint(s.baseUrl)) put("reasoning_effort", "none")
             if (tools != null) {
                 put("tools", tools)
                 put("tool_choice", if (forceTool) "required" else "auto")
