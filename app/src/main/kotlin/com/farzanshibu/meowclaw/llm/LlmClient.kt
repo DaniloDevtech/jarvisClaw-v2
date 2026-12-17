@@ -117,54 +117,61 @@ if (stream && AppSettings.isLocalEndpoint(s.baseUrl)) put("reasoning_effort", "n
         if (s.useSystemPrompt) listOf(ChatTurn("system", system)) + turns else turns
 
     /** Streams visible text (think blocks removed); returns the full cleaned reply. */
-    suspend fun streamChat(
-        system: String,
-        turns: List<ChatTurn>,
-        tools: JsonArray? = null,
-        onDelta: (String) -> Unit,
-    ): LlmResponse {
-        val s = settings()
-        requireConfigured(s)
-        val call = http.newCall(request(s, withSystem(s, system, turns), stream = true, tools = tools))
-        return interruptible(Dispatchers.IO, call::cancel) {
-            call.execute().use { response ->
-                if (!response.isSuccessful) throw failure(s, response.code, response.body.string(), tools != null)
-                val raw = StringBuilder()
-                // Tool calls stream as a name followed by argument fragments.
-                var toolName: String? = null
-                val toolArgs = StringBuilder()
-                val filter = ThinkFilter()
-                val source = response.body.source()
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val line = source.readUtf8Line() ?: break
-                    val data = line.trim().removePrefix("data:").trim()
-                    if (!line.trim().startsWith("data:") || data.isEmpty()) continue
-                    if (data == "[DONE]") break
-                    val choice = runCatching {
-                        AppJson.parseToJsonElement(data).jsonObject["choices"]?.jsonArray?.firstOrNull()?.jsonObject
-                    }.getOrNull() ?: continue
-                    val delta = choice["delta"]?.let { runCatching { it.jsonObject }.getOrNull() }
-                    val content = delta?.get("content")?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
-                    if (!content.isNullOrEmpty()) {
-                        raw.append(content)
-                        filter.feed(content).takeIf { it.isNotEmpty() }?.let(onDelta)
-                    }
-                    (delta?.get("tool_calls") as? JsonArray)?.firstOrNull()?.let { runCatching { it.jsonObject["function"]?.jsonObject }.getOrNull() }?.let { fn ->
-                        fn["name"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }?.takeIf { it.isNotEmpty() }?.let { toolName = it }
-                        fn["arguments"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }?.let(toolArgs::append)
-                    }
-                    if (choice["finish_reason"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() } != null) break
+    /** Streams visible text (think blocks removed); returns the full cleaned reply. */
+suspend fun streamChat(
+    system: String,
+    turns: List<ChatTurn>,
+    tools: JsonArray? = null,
+    onDelta: (String) -> Unit,
+): LlmResponse {
+    val s = settings()
+    requireConfigured(s)
+    val call = http.newCall(request(s, withSystem(s, system, turns), stream = true, tools = tools))
+    return interruptible(Dispatchers.IO, call::cancel) {
+        call.execute().use { response ->
+            if (!response.isSuccessful) throw failure(s, response.code, response.body.string(), tools != null)
+            val raw = StringBuilder()
+            // Tool calls stream as a name followed by argument fragments.
+            var toolName: String? = null
+            val toolArgs = StringBuilder()
+            val filter = ThinkFilter()
+            val source = response.body.source()
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val line = source.readUtf8Line() ?: break
+                val data = line.trim().removePrefix("data:").trim()
+                if (!line.trim().startsWith("data:") || data.isEmpty()) continue
+                if (data == "[DONE]") break
+                val choice = runCatching {
+                    AppJson.parseToJsonElement(data).jsonObject["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                }.getOrNull() ?: continue
+                val delta = choice["delta"]?.let { runCatching { it.jsonObject }.getOrNull() }
+                val content = delta?.get("content")?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+                // Diagnostic: some servers (BigMoeOnEdge, llama.cpp with thinking on) stream
+                // reasoning into `reasoning_content` and keep `content` empty. Without this
+                // log, a "hang" looks like silence instead of a visible cause.
+                val reasoningDelta = delta?.get("reasoning_content")?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+                if (!reasoningDelta.isNullOrEmpty()) Log.d(TAG, "reasoning delta received (${reasoningDelta.length} chars)")
+                if (!content.isNullOrEmpty()) {
+                    raw.append(content)
+                    filter.feed(content).takeIf { it.isNotEmpty() }?.let(onDelta)
                 }
-                toolName?.let { name -> return@use LlmResponse("", 0, LocalCall(name, parseArguments(toolArgs.toString()))) }
-                val cleaned = stripThink(raw.toString())
-                if (cleaned.isEmpty()) {
-                    throw LlmException("The model finished without a visible answer. Increase Max Tokens or try another model.")
+                (delta?.get("tool_calls") as? JsonArray)?.firstOrNull()?.let { runCatching { it.jsonObject["function"]?.jsonObject }.getOrNull() }?.let { fn ->
+                    fn["name"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }?.takeIf { it.isNotEmpty() }?.let { toolName = it }
+                    fn["arguments"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }?.let(toolArgs::append)
                 }
-                LlmResponse(cleaned, 0)
+                if (choice["finish_reason"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() } != null) break
             }
+            toolName?.let { name -> return@use LlmResponse("", 0, LocalCall(name, parseArguments(toolArgs.toString()))) }
+            val cleaned = stripThink(raw.toString())
+            if (cleaned.isEmpty()) {
+                throw LlmException("The model finished without a visible answer. Increase Max Tokens or try another model.")
+            }
+            LlmResponse(cleaned, 0)
         }
     }
+}
+    
 
     /** Single-shot completion for the task loop, with retry and back-off. */
     suspend fun complete(
