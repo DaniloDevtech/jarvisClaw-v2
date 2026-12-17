@@ -51,7 +51,7 @@ class StepExecutor(private val graph: AppGraph) {
             title = "Confirm action",
             description = description,
         )
-        if (!approved) return StepOutcome(false, "Cancelled by user")
+        if (!approved) return StepOutcome(false, "Cancelled by user", cancelled = true)
     }
         fun xy(xKey: String = "x", yKey: String = "y"): Pair<Float, Float>? {
             val x = params.num(xKey) ?: return null
