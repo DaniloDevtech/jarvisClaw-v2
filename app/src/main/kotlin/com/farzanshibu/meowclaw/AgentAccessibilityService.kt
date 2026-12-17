@@ -36,6 +36,7 @@ data class UiNode(
     val bounds: Rect,
     val depth: Int,
     val hintText: String = "",
+    val isPassword: Boolean = false,
 )
 
 /**
