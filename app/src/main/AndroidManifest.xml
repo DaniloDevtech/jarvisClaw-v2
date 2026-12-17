@@ -99,6 +99,10 @@
         <receiver
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
+        <!-- Safety-gate notification action receiver. -->
+<receiver
+    android:name=".agent.SafetyGateReceiver"
+    android:exported="false" />
 
         <!-- Shizuku binder handshake (optional ADB backend). -->
         <provider
