@@ -76,20 +76,42 @@ var sameIndexClickCount = 0
 val executed = mutableListOf<ActionStep>()
 
             val shortcut = navigationShortcut(goal)
-            if (shortcut != null) {
-                results += "Using navigation shortcut: ${shortcut.size} steps"
-                onProgress("Using navigation shortcut...")
-                for (s in shortcut) {
-                    live { it.copy(phase = Phase.ACTING, action = actionLabel(s.action), detail = s.params.str("app_name") ?: s.params.str("text").orEmpty()) }
-                    val outcome = graph.steps.run(s.action, s.params)
-                    delay(if (s.action == "open_app") 3_000 else 1_500)
-                    if (!outcome.success) break
-                    executed += s
-                    lastAction = s.action
-                }
-            }
+if (shortcut != null) {
+    results += "Using navigation shortcut: ${shortcut.size} steps"
+    onProgress("Using navigation shortcut...")
+    for (s in shortcut) {
+        live { it.copy(phase = Phase.ACTING, action = actionLabel(s.action), detail = s.params.str("app_name") ?: s.params.str("text").orEmpty()) }
+        val outcome = graph.steps.run(s.action, s.params)
+        delay(if (s.action == "open_app") 3_000 else 1_500)
+        if (!outcome.success) break
+        executed += s
+        lastAction = s.action
+    }
+}
 
-            val fastPath = GoalFastPath(goal, skipFirstOpen = shortcut?.firstOrNull()?.action == "open_app")
+// --- Patch C: template path for common task shapes (zero LLM calls) ---
+TaskTemplates.parse(goal)?.let { parsed ->
+    dbg("=== TEMPLATE MATCH: kind=${parsed.kind} app=${parsed.app} target=${parsed.target} payload=${parsed.payload} ===")
+    onProgress("Using template: ${parsed.kind}")
+    graph.input.label("Template: ${parsed.kind}")
+    val tResult = graph.templateExecutor.run(parsed, onProgress)
+    dbg("=== TEMPLATE RESULT: ${tResult::class.simpleName} ${
+        (tResult as? TemplateResult.Failed)?.reason
+            ?: (tResult as? TemplateResult.NotApplicable)?.reason
+            ?: (tResult as? TemplateResult.Success)?.detail
+            ?: ""
+    } ===")
+    if (tResult is TemplateResult.Success) {
+        results += tResult.detail
+        onProgress("Task complete.")
+        return finish(goal, "Success", totalTokens, step + 1, results, "Task Completed",
+            tResult.detail, "Task Complete!", "Done — ${tResult.detail}")
+    }
+    // Failed or NotApplicable → fall through to the LLM loop unchanged.
+}
+// --- End Patch C ---
+
+val fastPath = GoalFastPath(goal, skipFirstOpen = shortcut?.firstOrNull()?.action == "open_app")
             val maxSteps = graph.settings.current.effectiveMaxSteps
             // What the user said mid-task (voice or chat); it steers every later step.
             val updates = mutableListOf<String>()
