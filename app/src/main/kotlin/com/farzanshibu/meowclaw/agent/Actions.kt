@@ -34,16 +34,25 @@ class StepExecutor(private val graph: AppGraph) {
     private val input get() = graph.input
 
     suspend fun run(action: String, params: JsonObject): StepOutcome {
-        // Common alternative names map onto one implementation.
-        when (action) {
-            "tap" -> return run("click_at", params)
-            "double_tap" -> return run("double_click", params)
-            "back" -> return run("press_back", params)
-            "home" -> return run("press_home", params)
-            "recent_apps", "recents" -> return run("open_recents", params)
-            "notification", "notifications" -> return run("open_notifications", params)
-            "zoom" -> return run("pinch", params)
-        }
+    // Common alternative names map onto one implementation.
+    when (action) {
+        "tap" -> return run("click_at", params)
+        "double_tap" -> return run("double_click", params)
+        "back" -> return run("press_back", params)
+        "home" -> return run("press_home", params)
+        "recent_apps", "recents" -> return run("open_recents", params)
+        "notification", "notifications" -> return run("open_notifications", params)
+        "zoom" -> return run("pinch", params)
+    }
+
+    // Safety gate: pause and ask the user before an irreversible action.
+    detectRiskyAction(action, params)?.let { description ->
+        val approved = graph.safetyGate.confirm(
+            title = "Confirm action",
+            description = description,
+        )
+        if (!approved) return StepOutcome(false, "Cancelled by user")
+    }
         fun xy(xKey: String = "x", yKey: String = "y"): Pair<Float, Float>? {
             val x = params.num(xKey) ?: return null
             val y = params.num(yKey) ?: return null
