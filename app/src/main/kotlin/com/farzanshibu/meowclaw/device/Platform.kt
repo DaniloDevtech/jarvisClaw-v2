@@ -21,6 +21,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.farzanshibu.meowclaw.R
 import com.farzanshibu.meowclaw.ui.MainActivity
+import com.farzanshibu.meowclaw.agent.PendingConfirmation
+import com.farzanshibu.meowclaw.agent.SafetyGateReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
