@@ -421,31 +421,7 @@ dbg("=== UNPARSEABLE attempt ${attempt + 1}: ${response.content.take(300)} ===")
         }
         return null
     }
-    /**
- * Detects that the task has already completed on screen — e.g. a message we typed is
- * now in the conversation as a non-editable text node, adjacent to a Sent/Delivered/Read
- * indicator. Returns true when the model would just be saying "done" for another 3 min.
- */
-private fun detectCompletion(executed: List<ActionStep>, nodes: List<com.farzanshibu.meowclaw.UiNode>): Boolean {
-    // Need: we typed something, then acted at least once more (e.g. clicked Send)
-    val lastTypeIdx = executed.indexOfLast { it.action == "type_text" || it.action == "keyboard_type" }
-    if (lastTypeIdx < 0 || lastTypeIdx == executed.lastIndex) return false
-    val payload = executed[lastTypeIdx].params.str("text").orEmpty().trim()
-    if (payload.length < 1) return false
-
-    // The payload must now appear as a non-editable node (moved out of the composer)
-    val payloadNode = nodes.lastOrNull { n ->
-        !n.isEditable && n.text.equals(payload, ignoreCase = true)
-    } ?: return false
-
-    // A Sent/Delivered/Read label near the same Y level confirms the message left
-    val sentIndicator = Regex("\\b(Sent|Delivered|Read)\\b", RegexOption.IGNORE_CASE)
-    val payloadY = payloadNode.bounds.centerY()
-    return nodes.any { n ->
-        Math.abs(n.bounds.centerY() - payloadY) < 200 &&
-            (sentIndicator.containsMatchIn(n.text) || sentIndicator.containsMatchIn(n.contentDescription))
-    }
-}
+    
 /**
  * Detects that the task has already completed on screen — e.g. a message we typed is
  * now in the conversation as a non-editable text node, adjacent to a Sent/Delivered/Read
