@@ -80,6 +80,28 @@ class TemplateExecutor(private val graph: AppGraph) {
         return outcome.success
     }
 
+    /** WhatsApp's contact-info screen — reached after tapping a chat header name or avatar. */
+    private fun isOnContactCard(): Boolean {
+        val nodes = graph.screen.lastNodes
+        val hasVoice = nodes.any { it.text.equals("Voice", ignoreCase = true) && it.isClickable }
+        val hasVideo = nodes.any { it.text.equals("Video", ignoreCase = true) && it.isClickable }
+        val hasMedia = nodes.any {
+            it.text.contains("Media", ignoreCase = true) && it.text.contains("links", ignoreCase = true)
+        }
+        return hasVoice && hasVideo && hasMedia
+    }
+
+    /** True when already inside the target's chat: editable field present + header name near the top. */
+    private fun isAlreadyInChatWith(target: String): Boolean {
+        val nodes = graph.screen.lastNodes
+        if (nodes.none { it.isEditable }) return false
+        val screenHeight = nodes.maxOfOrNull { it.bounds.bottom } ?: return false
+        val headerThreshold = (screenHeight * 0.15).toInt()
+        return nodes.any { n ->
+            !n.isEditable && n.text.equals(target, ignoreCase = true) && n.bounds.centerY() < headerThreshold
+        }
+    }
+
     private suspend fun sendMessage(parsed: ParsedGoal, onProgress: (String) -> Unit): TemplateResult {
         val target = parsed.target ?: return TemplateResult.NotApplicable("No target")
         val payload = parsed.payload ?: return TemplateResult.NotApplicable("No payload")
@@ -89,27 +111,41 @@ class TemplateExecutor(private val graph: AppGraph) {
         }
 
         graph.screen.describe(null, compressed = false)
-        var targetNode = findTargetNode(target)
 
-        if (targetNode == null) {
-            onProgress("Searching for $target")
-            val searchField = findSearchField()
-                ?: return TemplateResult.NotApplicable("$target not visible, no search field")
-            if (!clickNode(searchField)) return TemplateResult.Failed("Search field click failed")
-            delay(700)
-            val typeOutcome = graph.steps.run("type_text", buildJsonObject { put("text", target) })
-            if (!typeOutcome.success) return TemplateResult.Failed("Search type failed: ${typeOutcome.message}")
-            delay(1500)
+        // State check 1: contact card (opened by tapping a header name / avatar) → back to chat list.
+        if (isOnContactCard()) {
+            onProgress("Pressing back from contact card")
+            graph.steps.run("press_back", buildJsonObject { })
+            delay(1000)
             graph.screen.describe(null, compressed = false)
-            targetNode = findTargetNode(target)
-            if (targetNode == null) return TemplateResult.Failed("Search didn't find $target")
         }
 
-        onProgress("Opening chat with $target")
-        if (!clickNode(targetNode)) return TemplateResult.Failed("Target click failed")
-        delay(1500)
+        // State check 2: already in the target's chat → skip the find-and-click step.
+        if (isAlreadyInChatWith(target)) {
+            onProgress("Already in chat with $target")
+        } else {
+            var targetNode = findTargetNode(target)
 
-        graph.screen.describe(null, compressed = false)
+            if (targetNode == null) {
+                onProgress("Searching for $target")
+                val searchField = findSearchField()
+                    ?: return TemplateResult.NotApplicable("$target not visible, no search field")
+                if (!clickNode(searchField)) return TemplateResult.Failed("Search field click failed")
+                delay(700)
+                val typeOutcome = graph.steps.run("type_text", buildJsonObject { put("text", target) })
+                if (!typeOutcome.success) return TemplateResult.Failed("Search type failed: ${typeOutcome.message}")
+                delay(1500)
+                graph.screen.describe(null, compressed = false)
+                targetNode = findTargetNode(target)
+                if (targetNode == null) return TemplateResult.Failed("Search didn't find $target")
+            }
+
+            onProgress("Opening chat with $target")
+            if (!clickNode(targetNode)) return TemplateResult.Failed("Target click failed")
+            delay(1500)
+            graph.screen.describe(null, compressed = false)
+        }
+
         val editable = findEditableField() ?: return TemplateResult.Failed("No message input on chat screen")
         onProgress("Typing \"$payload\"")
         val typeOutcome = graph.steps.run("type_text", buildJsonObject { put("text", payload) })
@@ -122,7 +158,6 @@ class TemplateExecutor(private val graph: AppGraph) {
         if (!clickNode(sendBtn)) return TemplateResult.Failed("Send click failed")
         delay(1000)
 
-        // Verify: payload visible as non-editable text
         graph.screen.describe(null, compressed = false)
         val verified = graph.screen.lastNodes.any { n ->
             !n.isEditable && n.text.equals(payload, ignoreCase = true)
