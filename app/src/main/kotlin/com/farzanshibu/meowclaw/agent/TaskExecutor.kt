@@ -109,6 +109,15 @@ val executed = mutableListOf<ActionStep>()
 dbg("=== STEP ${step + 1} | GOAL: $goal ===")
 dbg("=== STEP ${step + 1} | SCREEN (${screen.length} chars) ===\n$screen")
 
+// B: if the previous action completed the task, finish without another inference.
+if (executed.isNotEmpty() && detectCompletion(executed, graph.screen.lastNodes)) {
+    results += "Task complete (detected from screen)."
+    onProgress("Task complete.")
+    if (updates.isEmpty()) graph.skills.save(goal, executed)
+    return finish(goal, "Success", totalTokens, step, results, "Task Completed",
+        "Detected completion from the screen.", "Task Complete!", "Done.")
+}
+
                 // Clauses the screen clearly satisfies run without a model call,
                 // unless the user has since changed what they want.
                 val move = if (updates.isEmpty()) fastPath.next(graph.screen.lastNodes) else null
