@@ -147,6 +147,44 @@ class Notifier(private val context: Context) {
         Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+private var safetyGateId = -1
+
+/** Posts a high-priority notification with Confirm/Cancel buttons for the safety gate. */
+fun safetyGate(pending: PendingConfirmation) {
+    if (!canPost()) return
+    val confirmIntent = PendingIntent.getBroadcast(
+        context, 9001,
+        Intent(context, SafetyGateReceiver::class.java).putExtra("approved", true),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val cancelIntent = PendingIntent.getBroadcast(
+        context, 9002,
+        Intent(context, SafetyGateReceiver::class.java).putExtra("approved", false),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val notification = NotificationCompat.Builder(context, CHANNEL_TASKS)
+        .setSmallIcon(R.drawable.ic_stat_agent)
+        .setContentTitle("Confirm: ${pending.title}")
+        .setContentText(pending.description)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(pending.description))
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setCategory(NotificationCompat.CATEGORY_CALL)
+        .setOngoing(true)
+        .setAutoCancel(false)
+        .setContentIntent(openAppIntent())
+        .addAction(0, "Cancel", cancelIntent)
+        .addAction(0, "Confirm", confirmIntent)
+        .build()
+    safetyGateId = nextId++
+    runCatching { NotificationManagerCompat.from(context).notify(safetyGateId, notification) }
+}
+
+fun cancelSafetyGate() {
+    if (safetyGateId >= 0) {
+        runCatching { NotificationManagerCompat.from(context).cancel(safetyGateId) }
+        safetyGateId = -1
+    }
+}
 
     companion object {
         const val CHANNEL_TASKS = "task_completion_channel"
