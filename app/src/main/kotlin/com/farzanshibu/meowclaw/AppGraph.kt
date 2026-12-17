@@ -32,6 +32,7 @@ import com.farzanshibu.meowclaw.llm.cactus.LocalModelManager
 import com.farzanshibu.meowclaw.llm.needle.IntentRouter
 import com.farzanshibu.meowclaw.llm.needle.NeedleEngine
 import com.farzanshibu.meowclaw.service.AgentService
+import com.farzanshibu.meowclaw.agent.TemplateExecutor
 import com.farzanshibu.meowclaw.service.LiveStatus
 import com.farzanshibu.meowclaw.service.NotificationTools
 import com.farzanshibu.meowclaw.update.AppUpdater
