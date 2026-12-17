@@ -145,6 +145,56 @@ class StepExecutor(private val graph: AppGraph) {
     }
 
     private fun com.farzanshibu.meowclaw.input.InputResult.toOutcome() = StepOutcome(success, message)
+    /** Returns a human-readable description if [action]/[params] is risky, else null. */
+private fun detectRiskyAction(action: String, params: JsonObject): String? {
+    return when (action) {
+        "click_element" -> {
+            val idx = params.int("index") ?: return null
+            val node = graph.screen.node(idx) ?: return null
+            val label = node.text.ifEmpty { node.contentDescription }
+            if (SafetyGate.isRiskyLabel(label)) "Click \"$label\"" else null
+        }
+        "click_text" -> {
+            val text = params.str("text").orEmpty()
+            if (SafetyGate.isRiskyLabel(text)) "Click \"$text\"" else null
+        }
+        "click_at" -> {
+            val x = params.num("x")?.toFloat() ?: return null
+            val y = params.num("y")?.toFloat() ?: return null
+            val node = findNodeAt(x, y) ?: return null
+            val label = node.text.ifEmpty { node.contentDescription }
+            if (SafetyGate.isRiskyLabel(label)) "Click \"$label\"" else null
+        }
+        "type_text", "keyboard_type" -> {
+            val target = findEditableTarget(params.str("field_hint"))
+            if (target != null && target.isPassword) {
+                "Type into a password field (${params.str("text").orEmpty().length} chars)"
+            } else null
+        }
+        else -> null
+    }
+}
+
+private fun findNodeAt(x: Float, y: Float): com.farzanshibu.meowclaw.UiNode? {
+    return graph.screen.lastNodes
+        .filter { it.isClickable || it.isEditable }
+        .filter { it.bounds.contains(x.toInt(), y.toInt()) }
+        .minByOrNull { it.bounds.width() * it.bounds.height() }
+}
+
+private fun findEditableTarget(hint: String?): com.farzanshibu.meowclaw.UiNode? {
+    val nodes = graph.screen.lastNodes
+    return nodes.firstOrNull { it.isEditable && it.isFocused }
+        ?: (if (!hint.isNullOrBlank()) nodes.firstOrNull {
+            it.isEditable && (
+                it.text.contains(hint, true) ||
+                    it.contentDescription.contains(hint, true) ||
+                    it.hintText.contains(hint, true)
+                )
+        } else null)
+        ?: nodes.firstOrNull { it.isEditable }
+}
+
     private fun bad(message: String) = StepOutcome(false, message)
     private fun info(message: String) = StepOutcome(!message.looksFailed(), message)
 
