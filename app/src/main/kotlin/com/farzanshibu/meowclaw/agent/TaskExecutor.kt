@@ -285,7 +285,13 @@ sameActionCount = if (action == lastAction) sameActionCount + 1 else 1
 Log.d(TAG, "Step $step $action → ${outcome.message}")
 dbg("=== STEP ${step + 1} | OUTCOME: success=${outcome.success} msg=${outcome.message} ===")
 
-                if (!outcome.success) {
+if (outcome.cancelled) {
+    results += "Cancelled: ${outcome.message}"
+    return finish(goal, "Cancelled", totalTokens, step, results, "Task Cancelled",
+        "User declined confirmation", "Task cancelled", "Cancelled by user.")
+}
+
+if (!outcome.success) {
                     consecutiveFailures = if (action == lastFailedAction) consecutiveFailures + 1 else 1
                     lastFailedAction = action
                     if (consecutiveFailures >= 5) {
