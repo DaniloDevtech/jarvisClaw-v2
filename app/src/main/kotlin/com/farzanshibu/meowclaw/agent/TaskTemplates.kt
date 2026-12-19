@@ -51,13 +51,18 @@ object TaskTemplates {
     }
 
     private fun cleanRest(rest: String): String {
-        var s = rest.trim()
-        s = s.replace(Regex("""^(?:please\s+)?(?:open|launch|start|go to)\s+""", RegexOption.IGNORE_CASE), "")
-        s = s.replace(Regex("""^(?:and|then|,|;)\s+""", RegexOption.IGNORE_CASE), "")
-        s = s.replace(Regex("""\s+(?:on|in|via|using|with)\s*$""", RegexOption.IGNORE_CASE), "")
-        s = s.replace(Regex("""\s+"""), " ")
-        return s.trim()
-    }
+    var s = rest.trim()
+    s = s.replace(Regex("""^(?:please\s+)?(?:open|launch|start|go to)\s+""", RegexOption.IGNORE_CASE), "")
+    s = s.replace(Regex("""^(?:and|then|,|;)\s+""", RegexOption.IGNORE_CASE), "")
+    // Trailing locative prepositions left behind after the app name was extracted:
+    // "send Hi to Agu inside WhatsApp" → extractApp removes "WhatsApp" → rest = "…Agu inside".
+    s = s.replace(
+        Regex("""\s+(?:on|in|into|inside(?:\s+of)?|within|via|using|with|through|from)\s*$""", RegexOption.IGNORE_CASE),
+        "",
+    )
+    s = s.replace(Regex("""\s+"""), " ")
+    return s.trim()
+}
 
     private fun parseSendMessage(app: String, rest: String): ParsedGoal? {
         // "send (a) message to X (that|which)? says/saying Y"
