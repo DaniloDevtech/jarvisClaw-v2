@@ -11,6 +11,7 @@ sealed interface TemplateResult {
     data class Failed(val reason: String) : TemplateResult
     data class NotApplicable(val reason: String) : TemplateResult
     data class Cancelled(val reason: String) : TemplateResult
+    data class NotFound(val reason: String) : TemplateResult
 }
 
 class TemplateExecutor(private val graph: AppGraph) {
@@ -128,19 +129,20 @@ class TemplateExecutor(private val graph: AppGraph) {
                 val typeOutcome = graph.steps.run("type_text", buildJsonObject { put("text", target) })
                 if (!typeOutcome.success) return TemplateResult.Failed("Search type failed: ${typeOutcome.message}")
                 delay(1500)
-                    graph.screen.describe(null, compressed = false)
-    targetNode = findTargetNode(target)
-    if (targetNode == null) {
-        // Roll back to the chat list so the LLM fallthrough starts from a clean screen
-        // (search field still had the query + keyboard was up → confusing dump).
-        onProgress("Rolling back failed search")
-        graph.steps.run("press_back", buildJsonObject { })
-        delay(600)
-        graph.steps.run("press_back", buildJsonObject { })
-        delay(600)
-        return TemplateResult.Failed("Search didn't find $target")
-    }
-}
+                graph.screen.describe(null, compressed = false)
+                targetNode = findTargetNode(target)
+                if (targetNode == null) {
+                    // Definitive: the search ran and returned nothing. Don't fall through to the LLM —
+                    // it would only wander on the search-results screen (and might type the payload
+                    // "Hi" instead of the target). Single press_back clears search back to the chat list
+                    // without a second back exiting WhatsApp entirely.
+                    onProgress("Rolling back failed search")
+                    graph.steps.run("press_back", buildJsonObject { })
+                    delay(600)
+                    return TemplateResult.NotFound("Contact \"$target\" not found in ${parsed.app}")
+                }
+            }
+
             onProgress("Opening chat with $target")
             val targetOutcome = clickNode(targetNode)
             if (!targetOutcome.success) return TemplateResult.Failed("Target click failed")
