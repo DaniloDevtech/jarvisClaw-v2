@@ -20,6 +20,7 @@ class TemplateExecutor(private val graph: AppGraph) {
         return when (parsed.kind) {
             ParsedGoal.Kind.SEND_MESSAGE -> sendMessage(parsed, onProgress)
             ParsedGoal.Kind.SEARCH -> search(parsed, onProgress)
+            ParsedGoal.Kind.COMMAND -> runCommands(parsed.commands, onProgress)
         }
     }
 
@@ -132,10 +133,6 @@ class TemplateExecutor(private val graph: AppGraph) {
                 graph.screen.describe(null, compressed = false)
                 targetNode = findTargetNode(target)
                 if (targetNode == null) {
-                    // Definitive: the search ran and returned nothing. Don't fall through to the LLM —
-                    // it would only wander on the search-results screen (and might type the payload
-                    // "Hi" instead of the target). Single press_back clears search back to the chat list
-                    // without a second back exiting WhatsApp entirely.
                     onProgress("Rolling back failed search")
                     graph.steps.run("press_back", buildJsonObject { })
                     delay(600)
@@ -198,5 +195,87 @@ class TemplateExecutor(private val graph: AppGraph) {
         delay(2000)
 
         return TemplateResult.Success("Searched ${parsed.app} for \"$query\"")
+    }
+
+    // ─── Level 3: run a compound command sequence ────────────────
+
+    private suspend fun runCommands(commands: List<TaskCommand>, onProgress: (String) -> Unit): TemplateResult {
+        if (commands.isEmpty()) return TemplateResult.NotApplicable("Empty command sequence")
+        var done = 0
+        for (cmd in commands) {
+            when (cmd) {
+                is TaskCommand.OpenApp -> {
+                    onProgress("Opening ${cmd.name}")
+                    val msg = graph.apps.openApp(cmd.name)
+                    if (!msg.startsWith("Opened")) return TemplateResult.Failed(msg)
+                    delay(2500)
+                }
+                TaskCommand.Back -> {
+                    onProgress("Back")
+                    val o = graph.steps.run("press_back", buildJsonObject { })
+                    if (!o.success) return TemplateResult.Failed(o.message)
+                    delay(700)
+                }
+                TaskCommand.Home -> {
+                    onProgress("Home")
+                    val o = graph.steps.run("press_home", buildJsonObject { })
+                    if (!o.success) return TemplateResult.Failed(o.message)
+                    delay(900)
+                }
+                is TaskCommand.Scroll -> {
+                    onProgress("Scroll ${cmd.direction}")
+                    graph.screen.describe(null, compressed = false)
+                    val o = graph.steps.run("scroll", buildJsonObject { put("direction", cmd.direction) })
+                    if (!o.success) return TemplateResult.Failed(o.message)
+                    delay(600)
+                }
+                is TaskCommand.ScrollToEdge -> {
+                    val dir = if (cmd.top) "up" else "down"
+                    onProgress("Scroll to ${if (cmd.top) "top" else "bottom"}")
+                    repeat(6) {
+                        graph.screen.describe(null, compressed = false)
+                        val o = graph.steps.run("scroll", buildJsonObject { put("direction", dir) })
+                        if (o.success) delay(350)
+                    }
+                }
+                is TaskCommand.Tap -> {
+                    onProgress("Tap \"${cmd.label}\"")
+                    val o = graph.steps.run("click_text", buildJsonObject { put("text", cmd.label) })
+                    if (!o.success) return TemplateResult.Failed(o.message)
+                    delay(800)
+                }
+                is TaskCommand.TypeText -> {
+                    onProgress("Type \"${cmd.text}\"")
+                    val o = graph.steps.run("type_text", buildJsonObject { put("text", cmd.text) })
+                    if (!o.success) return TemplateResult.Failed(o.message)
+                    delay(600)
+                }
+                TaskCommand.Enter -> {
+                    onProgress("Enter")
+                    val o = graph.steps.run("press_enter", buildJsonObject { })
+                    if (!o.success) return TemplateResult.Failed(o.message)
+                    delay(800)
+                }
+                is TaskCommand.SearchInApp -> {
+                    onProgress("Searching for \"${cmd.query}\"")
+                    graph.screen.describe(null, compressed = false)
+                    val field = findSearchField() ?: return TemplateResult.NotApplicable("No search field on screen")
+                    val co = clickNode(field)
+                    if (!co.success) return TemplateResult.Failed("Search field click failed")
+                    delay(700)
+                    val to = graph.steps.run("type_text", buildJsonObject { put("text", cmd.query) })
+                    if (!to.success) return TemplateResult.Failed(to.message)
+                    delay(500)
+                    graph.steps.run("press_enter", buildJsonObject { })
+                    delay(1500)
+                }
+                is TaskCommand.Wait -> {
+                    onProgress("Waiting")
+                    delay(cmd.ms)
+                }
+            }
+            done++
+        }
+        return TemplateResult.Success("Ran $done command(s)")
     }
 }
