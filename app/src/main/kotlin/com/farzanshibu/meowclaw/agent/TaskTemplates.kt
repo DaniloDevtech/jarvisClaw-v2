@@ -1,17 +1,27 @@
 package com.farzanshibu.meowclaw.agent
 
-/**
- * Patch C: parses simple goals like "open WhatsApp and send a message to Agu that says Hi"
- * into a structured intent that [TemplateExecutor] can run deterministically with zero LLM calls.
- * Returns null on anything ambiguous → TaskExecutor falls through to the LLM loop.
- */
+/** Level 3 grammar: one parsed command. Sequences are List<TaskCommand>. */
+sealed interface TaskCommand {
+    data class OpenApp(val name: String) : TaskCommand
+    object Back : TaskCommand
+    object Home : TaskCommand
+    data class Scroll(val direction: String) : TaskCommand
+    data class ScrollToEdge(val top: Boolean) : TaskCommand
+    data class Tap(val label: String) : TaskCommand
+    data class TypeText(val text: String) : TaskCommand
+    object Enter : TaskCommand
+    data class SearchInApp(val query: String) : TaskCommand
+    data class Wait(val ms: Long) : TaskCommand
+}
+
 data class ParsedGoal(
     val kind: Kind,
     val app: String,
     val target: String? = null,
     val payload: String? = null,
+    val commands: List<TaskCommand> = emptyList(),
 ) {
-    enum class Kind { SEND_MESSAGE, SEARCH }
+    enum class Kind { SEND_MESSAGE, SEARCH, COMMAND }
 }
 
 object TaskTemplates {
@@ -21,13 +31,24 @@ object TaskTemplates {
         "Camera", "Gallery", "Calculator", "Calendar", "Clock", "Contacts", "Phone", "Drive",
     )
 
-    fun parse(goal: String): ParsedGoal? {
-        val (app, rest) = extractApp(goal) ?: return null
-        val cleaned = cleanRest(rest)
-        if (cleaned.isBlank()) return null
+    private val REPEAT_TWICE = Regex("\\s+twice$", RegexOption.IGNORE_CASE)
+    private val REPEAT_TIMES = Regex("\\s+(\\d+)\\s+times?$|\\s+(\\d+)\\s*x$", RegexOption.IGNORE_CASE)
 
-        parseSendMessage(app, cleaned)?.let { return it }
-        parseSearch(app, cleaned)?.let { return it }
+    fun parse(goal: String): ParsedGoal? {
+        val trimmed = goal.trim()
+        if (trimmed.isEmpty()) return null
+
+        extractApp(trimmed)?.let { (app, rest) ->
+            val cleaned = cleanRest(rest)
+            if (cleaned.isNotBlank()) {
+                parseSendMessage(app, cleaned)?.let { return it }
+                parseSearch(app, cleaned)?.let { return it }
+            }
+        }
+
+        parseCommandSequence(trimmed)?.let { cmds ->
+            return ParsedGoal(ParsedGoal.Kind.COMMAND, app = "", commands = cmds)
+        }
         return null
     }
 
@@ -40,7 +61,6 @@ object TaskTemplates {
                 return app to without
             }
         }
-        // Fallback: "open <Name>" / "launch <Name>"
         val m = Regex("""\b(?:open|launch|start|go to)\s+([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)?)""").find(goal)
         if (m != null) {
             val app = m.groupValues[1]
@@ -51,21 +71,24 @@ object TaskTemplates {
     }
 
     private fun cleanRest(rest: String): String {
-    var s = rest.trim()
-    s = s.replace(Regex("""^(?:please\s+)?(?:open|launch|start|go to)\s+""", RegexOption.IGNORE_CASE), "")
-    s = s.replace(Regex("""^(?:and|then|,|;)\s+""", RegexOption.IGNORE_CASE), "")
-    // Trailing locative prepositions left behind after the app name was extracted:
-    // "send Hi to Agu inside WhatsApp" → extractApp removes "WhatsApp" → rest = "…Agu inside".
-    s = s.replace(
-        Regex("""\s+(?:on|in|into|inside(?:\s+of)?|within|via|using|with|through|from)\s*$""", RegexOption.IGNORE_CASE),
-        "",
-    )
-    s = s.replace(Regex("""\s+"""), " ")
-    return s.trim()
-}
+        var s = rest.trim().trimEnd('.', '!', '?', ',', ';', ':').trim()
+        s = s.replace(Regex("""^(?:please\s+)?(?:open|launch|start|go to)\s+""", RegexOption.IGNORE_CASE), "")
+        s = s.replace(Regex("""^(?:and|then|,|;)\s+""", RegexOption.IGNORE_CASE), "")
+        // Strip trailing locative prepositions, repeatedly ("…Agu on :" → "…Agu").
+        val trailingPrep = Regex(
+            """\s+(?:on|in|into|inside(?:\s+of)?|within|via|using|with|through|from)\s*$""",
+            RegexOption.IGNORE_CASE,
+        )
+        while (true) {
+            val next = trailingPrep.replace(s, "").trim()
+            if (next == s) break
+            s = next
+        }
+        s = s.replace(Regex("""\s+"""), " ")
+        return s.trim()
+    }
 
     private fun parseSendMessage(app: String, rest: String): ParsedGoal? {
-        // "send (a) message to X (that|which)? says/saying Y"
         val p1 = Regex(
             """send\s+(?:a\s+)?message\s+to\s+(.+?)\s+(?:that\s+|which\s+)?say(?:s|ing)?\s+(.+)""",
             RegexOption.IGNORE_CASE,
@@ -77,12 +100,10 @@ object TaskTemplates {
                 return ParsedGoal(ParsedGoal.Kind.SEND_MESSAGE, app, target, payload)
             }
         }
-        // "send Y to X"
         val p2 = Regex("""send\s+(.+?)\s+to\s+(.+)""", RegexOption.IGNORE_CASE).find(rest)
         if (p2 != null) {
             val payload = p2.groupValues[1].trim().trimEnd('.', '!', '?', ',', ';')
             val target = p2.groupValues[2].trim().trimEnd(',', ';')
-            // "send a message to Agu" (no payload) is incomplete — bail.
             if (payload.equals("a message", ignoreCase = true) || payload.equals("message", ignoreCase = true)) {
                 return null
             }
@@ -104,6 +125,97 @@ object TaskTemplates {
                 return ParsedGoal(ParsedGoal.Kind.SEARCH, app, payload = query)
             }
         }
+        return null
+    }
+
+    // ─── Level 3: compound command sequences ────────────────────
+
+    private fun parseCommandSequence(goal: String): List<TaskCommand>? {
+        parseClause(goal)?.let { return it }
+        val parts = splitClauses(goal)
+        if (parts.size <= 1) return null
+        val out = mutableListOf<TaskCommand>()
+        for (p in parts) {
+            val cmds = parseCommandSequence(p) ?: return null
+            out += cmds
+        }
+        return out.takeIf { it.isNotEmpty() }
+    }
+
+    private fun splitClauses(goal: String): List<String> {
+        val byThen = goal.split(Regex("""\s*(?:,\s*|;\s*|\bthen\b)\s*""", RegexOption.IGNORE_CASE))
+            .map { it.trim() }.filter { it.isNotEmpty() }
+        if (byThen.size > 1) return byThen
+        return goal.split(Regex("""\s+and\s+""", RegexOption.IGNORE_CASE))
+            .map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun parseClause(raw: String): List<TaskCommand>? {
+        var s = raw.trim()
+            .trimEnd('.', '!', '?', ',', ';', ':')
+            .replace(Regex("""^(?:please\s+|jarvis[,]?\s+)""", RegexOption.IGNORE_CASE), "")
+            .trim()
+        if (s.isEmpty()) return null
+
+        var repeat = 1
+        if (REPEAT_TWICE.containsMatchIn(s)) {
+            repeat = 2
+            s = REPEAT_TWICE.replace(s, "").trim()
+        }
+        REPEAT_TIMES.find(s)?.let { m ->
+            val n = (m.groupValues[1].ifEmpty { m.groupValues[2] }).toIntOrNull()
+            if (n != null) {
+                repeat = n.coerceIn(1, 10)
+                s = s.removeRange(m.range).trim()
+            }
+        }
+        if (s.isEmpty()) return null
+
+        val lower = s.lowercase()
+
+        if (lower == "back" || lower == "go back" || lower == "press back" || lower == "navigate back") {
+            return listOf(TaskCommand.Back)
+        }
+        if (lower == "home" || lower == "go home" || lower == "press home") {
+            return listOf(TaskCommand.Home)
+        }
+        if (lower == "enter" || lower == "press enter" || lower == "submit" || lower == "press search") {
+            return listOf(TaskCommand.Enter)
+        }
+        if (lower == "scroll to top" || lower == "go to top") return listOf(TaskCommand.ScrollToEdge(true))
+        if (lower == "scroll to bottom" || lower == "go to bottom") return listOf(TaskCommand.ScrollToEdge(false))
+
+        if (lower == "wait") return listOf(TaskCommand.Wait(1000))
+        Regex("""^wait\s+(\d+)\s*(?:s|sec|secs|seconds?)?$""", RegexOption.IGNORE_CASE).matchEntire(lower)?.let { m ->
+            val n = m.groupValues[1].toLongOrNull()
+            if (n != null) return listOf(TaskCommand.Wait(n.coerceIn(1, 10) * 1000))
+        }
+
+        Regex("""^(?:search|look)\s+(?:for\s+|up\s+)?(.+)$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
+            val q = m.groupValues[1].trim().trim('"', '\'')
+            if (q.isNotEmpty()) return listOf(TaskCommand.SearchInApp(q))
+        }
+
+        if (lower == "scroll") return List(repeat) { TaskCommand.Scroll("down") }
+        Regex("""^(?:scroll|swipe)\s+(up|down|left|right)$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
+            return List(repeat) { TaskCommand.Scroll(m.groupValues[1].lowercase()) }
+        }
+
+        Regex("""^(?:tap|click|press|touch)\s+(.+)$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
+            val label = m.groupValues[1].trim().trim('"', '\'')
+            if (label.isNotEmpty()) return List(repeat) { TaskCommand.Tap(label) }
+        }
+
+        Regex("""^(?:type|write|say)\s+(.+)$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
+            val text = m.groupValues[1].trim().trim('"', '\'')
+            if (text.isNotEmpty()) return listOf(TaskCommand.TypeText(text))
+        }
+
+        Regex("""^(?:open|launch|start)\s+(?:the\s+|my\s+)?(.+?)(?:\s+app)?$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
+            val name = m.groupValues[1].trim()
+            if (name.isNotEmpty()) return listOf(TaskCommand.OpenApp(name))
+        }
+
         return null
     }
 }
