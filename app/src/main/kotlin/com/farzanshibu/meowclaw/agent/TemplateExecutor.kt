@@ -128,11 +128,19 @@ class TemplateExecutor(private val graph: AppGraph) {
                 val typeOutcome = graph.steps.run("type_text", buildJsonObject { put("text", target) })
                 if (!typeOutcome.success) return TemplateResult.Failed("Search type failed: ${typeOutcome.message}")
                 delay(1500)
-                graph.screen.describe(null, compressed = false)
-                targetNode = findTargetNode(target)
-                if (targetNode == null) return TemplateResult.Failed("Search didn't find $target")
-            }
-
+                    graph.screen.describe(null, compressed = false)
+    targetNode = findTargetNode(target)
+    if (targetNode == null) {
+        // Roll back to the chat list so the LLM fallthrough starts from a clean screen
+        // (search field still had the query + keyboard was up → confusing dump).
+        onProgress("Rolling back failed search")
+        graph.steps.run("press_back", buildJsonObject { })
+        delay(600)
+        graph.steps.run("press_back", buildJsonObject { })
+        delay(600)
+        return TemplateResult.Failed("Search didn't find $target")
+    }
+}
             onProgress("Opening chat with $target")
             val targetOutcome = clickNode(targetNode)
             if (!targetOutcome.success) return TemplateResult.Failed("Target click failed")
