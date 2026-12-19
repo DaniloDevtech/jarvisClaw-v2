@@ -95,7 +95,18 @@ val actions = ActionHandler(this)
     val brain = AgentBrain(this)
     val controller = AgentController(this)
     /** Continuous voice: new commands when idle, steering while a task runs. */
-    val handsFree = HandsFreeVoice(context) { controller.send(it) }
+val handsFree: HandsFreeVoice by lazy {
+    HandsFreeVoice(context) { text ->
+        if (VoiceCommands.isStopListening(text)) {
+            if (controller.isBusy) controller.cancel()
+            handsFree.stop()
+            toaster.show("Listening stopped")
+            speaker.speak("Stopped listening")
+        } else {
+            controller.send(text)
+        }
+    }
+}
     val updater = AppUpdater(context)
 
     /**
