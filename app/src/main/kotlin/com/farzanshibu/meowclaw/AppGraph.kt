@@ -10,6 +10,7 @@ import com.farzanshibu.meowclaw.agent.MemoryManager
 import com.farzanshibu.meowclaw.agent.ScreenReader
 import com.farzanshibu.meowclaw.agent.StepExecutor
 import com.farzanshibu.meowclaw.agent.TaskExecutor
+import com.farzanshibu.meowclaw.device.VoiceCommands
 import com.farzanshibu.meowclaw.data.ChatHistoryStore
 import com.farzanshibu.meowclaw.data.SettingsStore
 import com.farzanshibu.meowclaw.data.SkillMemory
