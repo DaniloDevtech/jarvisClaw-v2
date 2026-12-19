@@ -111,6 +111,11 @@ TaskTemplates.parse(goal)?.let { parsed ->
     onProgress("Cancelled by user.")
     return finish(goal, "Cancelled", totalTokens, step + 1, results, "Task Cancelled",
         tResult.reason, "Task Cancelled", "Cancelled by user.")
+} else if (tResult is TemplateResult.NotFound) {
+    results += tResult.reason
+    onProgress("Not found: ${tResult.reason}")
+    return finish(goal, "Failed", totalTokens, step + 1, results, "Task Failed",
+        tResult.reason, "Not found", tResult.reason)
 }
 // Failed or NotApplicable → fall through to the LLM loop unchanged.
 }
