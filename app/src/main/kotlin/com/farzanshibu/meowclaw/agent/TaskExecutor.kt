@@ -96,11 +96,13 @@ TaskTemplates.parse(goal)?.let { parsed ->
     graph.input.label("Template: ${parsed.kind}")
     val tResult = graph.templateExecutor.run(parsed, onProgress)
     dbg("=== TEMPLATE RESULT: ${tResult::class.simpleName} ${
-        (tResult as? TemplateResult.Failed)?.reason
-            ?: (tResult as? TemplateResult.NotApplicable)?.reason
-            ?: (tResult as? TemplateResult.Success)?.detail
-            ?: ""
-    } ===")
+    (tResult as? TemplateResult.Failed)?.reason
+        ?: (tResult as? TemplateResult.NotApplicable)?.reason
+        ?: (tResult as? TemplateResult.Success)?.detail
+        ?: (tResult as? TemplateResult.Cancelled)?.reason
+        ?: (tResult as? TemplateResult.NotFound)?.reason
+        ?: ""
+} ===")
     if (tResult is TemplateResult.Success) {
     results += tResult.detail
     onProgress("Task complete.")
