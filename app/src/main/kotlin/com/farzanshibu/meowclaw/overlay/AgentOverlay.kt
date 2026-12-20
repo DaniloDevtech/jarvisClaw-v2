@@ -15,9 +15,6 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
-import android.view.MotionEvent
-import android.view.ViewConfiguration
-import android.widget.FrameLayout
 import android.view.animation.PathInterpolator
 import kotlin.math.PI
 import kotlin.math.sin
@@ -33,11 +30,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.RoundedCorner
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Space
 import android.widget.TextView
@@ -180,11 +180,12 @@ class AgentOverlay(private val service: AccessibilityService) {
 }
 
 /**
- * MIC (and, during a task, STOP) buttons in their own small touchable window on a screen edge.
- * Injected gestures land on whatever window is on top, so the pill hops to
- * the opposite edge whenever the agent is about to touch near it.
+ * MIC (and, during a task, STOP) buttons in their own small touchable window.
+ * Drag to move freely; release near the left/right edge to snap there; release near
+ * the top/bottom corner to collapse to a small dot. Tap the dot to restore.
+ * While the agent is acting, the pill hops to the opposite edge when a gesture lands on it.
  */
-@@SuppressLint("RtlHardcoded", "SetTextI18n")
+@SuppressLint("RtlHardcoded", "SetTextI18n")
 private class ControlPill(context: Context, private val windowManager: WindowManager) : FrameLayout(context) {
     private val graph = context.graph
     private val density = resources.displayMetrics.density
@@ -277,6 +278,21 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
         runCatching { windowManager.removeView(this) }
     }
 
+    /** True when the DOWN point is on a clickable child (MIC / STOP / dot) — leave the gesture to it. */
+    private fun isOnClickableChild(x: Float, y: Float): Boolean {
+        if (dot.visibility == View.VISIBLE) return true
+        if (pillContent.visibility != View.VISIBLE) return false
+        for (i in 0 until pillContent.childCount) {
+            val child = pillContent.getChildAt(i)
+            if (child.visibility != View.VISIBLE) continue
+            if (!child.isClickable) continue
+            val cx = pillContent.left + child.left
+            val cy = pillContent.top + child.top
+            if (x >= cx && x < cx + child.width && y >= cy && y < cy + child.height) return true
+        }
+        return false
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -285,6 +301,12 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
                 dragOrigX = params.x
                 dragOrigY = params.y
                 dragging = false
+                // Claim the DOWN when it lands on the frame itself (gap area) — start a drag.
+                if (!isOnClickableChild(ev.x, ev.y)) {
+                    dragging = true
+                    return true
+                }
+                return false
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging) {
@@ -302,12 +324,16 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (dragging) return true
+                return super.onTouchEvent(ev)
+            }
             MotionEvent.ACTION_MOVE -> {
                 if (dragging) {
                     val dx = ev.rawX - dragStartX
                     val dy = ev.rawY - dragStartY
-                    params.x = (dragOrigX + dx).toInt().coerceIn(0, screenW - width)
-                    params.y = (dragOrigY + dy).toInt().coerceIn(0, screenH - height)
+                    params.x = (dragOrigX + dx).toInt().coerceIn(0, max(0, screenW - width))
+                    params.y = (dragOrigY + dy).toInt().coerceIn(0, max(0, screenH - height))
                     windowManager.updateViewLayout(this, params)
                     return true
                 }
@@ -334,7 +360,7 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
             minimise(snapX, snapY)
         } else {
             params.x = if (cx < screenW / 2) edgeMargin else screenW - width - edgeMargin
-            params.y = params.y.coerceIn(edgeMargin, screenH - height - edgeMargin)
+            params.y = params.y.coerceIn(edgeMargin, max(edgeMargin, screenH - height - edgeMargin))
             windowManager.updateViewLayout(this, params)
         }
     }
@@ -351,8 +377,8 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
         dot.visibility = View.VISIBLE
         params.width = minW
         params.height = minW
-        params.x = x
-        params.y = y
+        params.x = x.coerceIn(0, max(0, screenW - minW))
+        params.y = y.coerceIn(0, max(0, screenH - minW))
         val fill = if (graph.handsFree.active.value) Color.parseColor("#7CFFB2") else Color.WHITE
         background = box(fill, 100f)
         windowManager.updateViewLayout(this, params)
@@ -366,7 +392,20 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
         params.width = normalW
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
         background = box(Color.parseColor("#FFFDF5"), 14f)
+        // Snap to nearest edge after resize (pill is wider than the dot).
+        val cx = params.x + minW / 2
+        params.x = if (cx < screenW / 2) edgeMargin else screenW - normalW - edgeMargin
         windowManager.updateViewLayout(this, params)
+        // After layout the actual height is known — clamp so nothing hangs off the bottom.
+        post {
+            if (!isMinimised) {
+                val maxY = max(edgeMargin, screenH - height - edgeMargin)
+                if (params.y > maxY) {
+                    params.y = maxY
+                    windowManager.updateViewLayout(this, params)
+                }
+            }
+        }
     }
 
     fun avoid(vararg xy: Float) {
