@@ -184,51 +184,88 @@ class AgentOverlay(private val service: AccessibilityService) {
  * Injected gestures land on whatever window is on top, so the pill hops to
  * the opposite edge whenever the agent is about to touch near it.
  */
-@SuppressLint("RtlHardcoded", "SetTextI18n")
-private class ControlPill(context: Context, private val windowManager: WindowManager) : LinearLayout(context) {
+@@SuppressLint("RtlHardcoded", "SetTextI18n")
+private class ControlPill(context: Context, private val windowManager: WindowManager) : FrameLayout(context) {
     private val graph = context.graph
     private val density = resources.displayMetrics.density
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    // A fixed width: wrap_content windows can be re-measured to a sliver when STOP appears.
+    private val normalW = (84 * density).toInt()
+    private val minW = (44 * density).toInt()
+    private val edgeMargin = (8 * density).toInt()
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val screenW: Int get() = resources.displayMetrics.widthPixels
+    private val screenH: Int get() = resources.displayMetrics.heightPixels
+
     private val params = WindowManager.LayoutParams(
-        (84 * density).toInt(),
+        normalW,
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT,
     ).apply {
-        gravity = Gravity.TOP or Gravity.RIGHT
-        x = (8 * density).toInt()
-        y = (resources.displayMetrics.heightPixels * 0.38f).toInt()
+        gravity = Gravity.TOP or Gravity.LEFT
+        x = screenW - normalW - edgeMargin
+        y = (screenH * 0.38f).toInt()
         title = "MeowClaw controls"
     }
+
+    private val pillContent: LinearLayout
+    private val stop: TextView
+    private val gap: Space
     private val mic: TextView
+    private val dot: TextView
+
+    private var isMinimised = false
+    private var dragging = false
+    private var dragStartX = 0f
+    private var dragStartY = 0f
+    private var dragOrigX = 0
+    private var dragOrigY = 0
 
     init {
-        orientation = VERTICAL
-        val pad = (6 * density).toInt()
-        setPadding(pad, pad, pad, pad)
         background = box(Color.parseColor("#FFFDF5"), 14f)
         elevation = 6 * density
-        val stop = button("STOP", Color.parseColor("#FF5A5F")) { graph.controller.cancel() }
-        val gap = Space(context)
-        addView(stop, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(gap, LayoutParams(1, pad))
+
+        pillContent = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (6 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        stop = button("STOP", Color.parseColor("#FF5A5F")) { graph.controller.cancel() }
+        gap = Space(context)
+        mic = button("MIC", Color.WHITE) {
+            if (graph.handsFree.hasPermission()) graph.handsFree.toggle()
+            else graph.toaster.show("Allow the microphone in MeowClaw first")
+        }
+        pillContent.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        pillContent.addView(gap, LinearLayout.LayoutParams(1, (6 * density).toInt()))
+        pillContent.addView(mic, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        addView(pillContent, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        dot = TextView(context).apply {
+            text = "M"
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 16f
+            setTextColor(Color.parseColor("#111111"))
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setOnClickListener { restore() }
+        }
+        addView(dot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
         scope.launch {
             graph.controller.ui.map { it.busy }.distinctUntilChanged().collect { busy ->
                 stop.visibility = if (busy) View.VISIBLE else View.GONE
                 gap.visibility = stop.visibility
             }
         }
-        mic = button("MIC", Color.WHITE) {
-            // Starting the mic needs the permission, granted from the app.
-            if (graph.handsFree.hasPermission()) graph.handsFree.toggle() else graph.toaster.show("Allow the microphone in MeowClaw first")
-        }
-        addView(mic, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         scope.launch {
             graph.handsFree.active.collect { on ->
                 mic.text = if (on) "MIC ON" else "MIC"
                 mic.background = box(if (on) Color.parseColor("#7CFFB2") else Color.WHITE, 10f)
+                if (isMinimised) {
+                    background = box(if (on) Color.parseColor("#7CFFB2") else Color.WHITE, 100f)
+                }
             }
         }
     }
@@ -240,7 +277,98 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
         runCatching { windowManager.removeView(this) }
     }
 
-    /** Moves to the other edge if any point is within reach of the pill. */
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragStartX = ev.rawX
+                dragStartY = ev.rawY
+                dragOrigX = params.x
+                dragOrigY = params.y
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging) {
+                    val dx = ev.rawX - dragStartX
+                    val dy = ev.rawY - dragStartY
+                    if (hypot(dx, dy) > touchSlop) {
+                        dragging = true
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging) {
+                    val dx = ev.rawX - dragStartX
+                    val dy = ev.rawY - dragStartY
+                    params.x = (dragOrigX + dx).toInt().coerceIn(0, screenW - width)
+                    params.y = (dragOrigY + dy).toInt().coerceIn(0, screenH - height)
+                    windowManager.updateViewLayout(this, params)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (dragging) {
+                    snapAndMaybeMinimise()
+                    dragging = false
+                    return true
+                }
+            }
+        }
+        return super.onTouchEvent(ev)
+    }
+
+    private fun snapAndMaybeMinimise() {
+        val cx = params.x + width / 2
+        val cy = params.y + height / 2
+        val nearTop = cy < screenH * 0.20f
+        val nearBottom = cy > screenH * 0.80f
+        if (nearTop || nearBottom) {
+            val snapX = if (cx < screenW / 2) edgeMargin else screenW - minW - edgeMargin
+            val snapY = if (nearTop) edgeMargin else screenH - minW - edgeMargin
+            minimise(snapX, snapY)
+        } else {
+            params.x = if (cx < screenW / 2) edgeMargin else screenW - width - edgeMargin
+            params.y = params.y.coerceIn(edgeMargin, screenH - height - edgeMargin)
+            windowManager.updateViewLayout(this, params)
+        }
+    }
+
+    private fun minimise(x: Int, y: Int) {
+        if (isMinimised) {
+            params.x = x
+            params.y = y
+            windowManager.updateViewLayout(this, params)
+            return
+        }
+        isMinimised = true
+        pillContent.visibility = View.GONE
+        dot.visibility = View.VISIBLE
+        params.width = minW
+        params.height = minW
+        params.x = x
+        params.y = y
+        val fill = if (graph.handsFree.active.value) Color.parseColor("#7CFFB2") else Color.WHITE
+        background = box(fill, 100f)
+        windowManager.updateViewLayout(this, params)
+    }
+
+    private fun restore() {
+        if (!isMinimised) return
+        isMinimised = false
+        pillContent.visibility = View.VISIBLE
+        dot.visibility = View.GONE
+        params.width = normalW
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        background = box(Color.parseColor("#FFFDF5"), 14f)
+        windowManager.updateViewLayout(this, params)
+    }
+
     fun avoid(vararg xy: Float) {
         if (!isAttachedToWindow || width == 0) return
         val loc = IntArray(2).also(::getLocationOnScreen)
@@ -248,13 +376,14 @@ private class ControlPill(context: Context, private val windowManager: WindowMan
         val bounds = RectF(loc[0] - margin, loc[1] - margin, loc[0] + width + margin, loc[1] + height + margin)
         val hit = xy.toList().chunked(2).any { (x, y) -> bounds.contains(x, y) }
         if (!hit) return
-        params.gravity = Gravity.TOP or (if ((params.gravity and Gravity.RIGHT) == Gravity.RIGHT) Gravity.LEFT else Gravity.RIGHT)
+        val onLeft = params.x + width / 2 < screenW / 2
+        params.x = if (onLeft) screenW - width - edgeMargin else edgeMargin
         runCatching { windowManager.updateViewLayout(this, params) }
     }
 
     private fun button(label: String, fill: Int, onClick: () -> Unit) = TextView(context).apply {
         text = label
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         textSize = 12f
         setTextColor(Color.parseColor("#111111"))
         gravity = Gravity.CENTER
