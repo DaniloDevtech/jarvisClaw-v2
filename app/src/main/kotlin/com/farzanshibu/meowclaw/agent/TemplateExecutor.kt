@@ -16,6 +16,9 @@ sealed interface TemplateResult {
 
 class TemplateExecutor(private val graph: AppGraph) {
 
+    /** L2: last command executed by the grammar, remembered for "again" / "a little more". */
+    private var lastCommand: TaskCommand? = null
+
     suspend fun run(parsed: ParsedGoal, onProgress: (String) -> Unit): TemplateResult {
         return when (parsed.kind) {
             ParsedGoal.Kind.SEND_MESSAGE -> sendMessage(parsed, onProgress)
@@ -202,7 +205,23 @@ class TemplateExecutor(private val graph: AppGraph) {
     private suspend fun runCommands(commands: List<TaskCommand>, onProgress: (String) -> Unit): TemplateResult {
         if (commands.isEmpty()) return TemplateResult.NotApplicable("Empty command sequence")
         var done = 0
-        for (cmd in commands) {
+        for (rawCmd in commands) {
+            // L2: resolve Repeat / RepeatLess against the previous executed command
+            val cmd: TaskCommand = when (rawCmd) {
+                is TaskCommand.Repeat -> lastCommand
+                    ?: return TemplateResult.NotApplicable("Nothing to repeat — no previous command")
+                is TaskCommand.RepeatLess -> {
+                    val base = lastCommand
+                        ?: return TemplateResult.NotApplicable("Nothing to repeat — no previous command")
+                    if (base !is TaskCommand.Scroll) {
+                        return TemplateResult.NotApplicable("'A little more' only works after a scroll")
+                    }
+                    val newAmount = ((base.amount ?: 0.5f) * 0.5f).coerceAtLeast(0.1f)
+                    TaskCommand.Scroll(base.direction, newAmount)
+                }
+                else -> rawCmd
+            }
+
             when (cmd) {
                 is TaskCommand.OpenApp -> {
                     onProgress("Opening ${cmd.name}")
@@ -223,9 +242,14 @@ class TemplateExecutor(private val graph: AppGraph) {
                     delay(900)
                 }
                 is TaskCommand.Scroll -> {
-                    onProgress("Scroll ${cmd.direction}")
+                    val pct = cmd.amount?.let { " (${(it * 100).toInt()}%)" } ?: ""
+                    onProgress("Scroll ${cmd.direction}$pct")
                     graph.screen.describe(null, compressed = false)
-                    val o = graph.steps.run("scroll", buildJsonObject { put("direction", cmd.direction) })
+                    val params = buildJsonObject {
+                        put("direction", cmd.direction)
+                        cmd.amount?.let { put("amount", it) }
+                    }
+                    val o = graph.steps.run("scroll", params)
                     if (!o.success) return TemplateResult.Failed(o.message)
                     delay(600)
                 }
@@ -273,7 +297,11 @@ class TemplateExecutor(private val graph: AppGraph) {
                     onProgress("Waiting")
                     delay(cmd.ms)
                 }
+                // Repeat / RepeatLess resolved above — unreachable
+                TaskCommand.Repeat, TaskCommand.RepeatLess -> Unit
             }
+            // Remember for next "again" / "a little more"
+            lastCommand = cmd
             done++
         }
         return TemplateResult.Success("Ran $done command(s)")
