@@ -131,16 +131,22 @@ object TaskTemplates {
     // ─── Level 3: compound command sequences ────────────────────
 
     private fun parseCommandSequence(goal: String): List<TaskCommand>? {
-        parseClause(goal)?.let { return it }
-        val parts = splitClauses(goal)
-        if (parts.size <= 1) return null
+    // Try splitting FIRST — a multi-clause phrase like "open Google and scroll down"
+    // would otherwise be eaten whole by the greedy OpenApp regex ("Google and scroll down").
+    val parts = splitClauses(goal)
+    if (parts.size > 1) {
         val out = mutableListOf<TaskCommand>()
+        var allOk = true
         for (p in parts) {
-            val cmds = parseCommandSequence(p) ?: return null
+            val cmds = parseCommandSequence(p)
+            if (cmds == null) { allOk = false; break }
             out += cmds
         }
-        return out.takeIf { it.isNotEmpty() }
+        if (allOk && out.isNotEmpty()) return out
     }
+    // Fall back to the whole phrase as a single clause (e.g. a tap on "Send and Receive").
+    return parseClause(goal)
+}
 
     private fun splitClauses(goal: String): List<String> {
         val byThen = goal.split(Regex("""\s*(?:,\s*|;\s*|\bthen\b)\s*""", RegexOption.IGNORE_CASE))
