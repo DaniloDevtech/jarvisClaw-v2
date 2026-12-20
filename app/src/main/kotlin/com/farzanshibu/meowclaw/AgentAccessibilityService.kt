@@ -317,16 +317,24 @@ class AgentAccessibilityService : AccessibilityService() {
         return null
     }
 
-    /** Scrolls the biggest scrollable container (the main list, not a chip row) that accepts the action. */
-    fun scrollNode(direction: String, target: String?): Boolean = forEachForeignRoot { root ->
-        val action = when (direction.lowercase()) {
-            "up", "backward", "left" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-            else -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-        }
-        val candidates = mutableListOf<AccessibilityNodeInfo>().also { collectScrollable(root, target, it) }
-        candidates.sortedByDescending { n -> Rect().also(n::getBoundsInScreen).let { it.width().toLong() * it.height() } }
-            .firstOrNull { it.performAction(action) }?.let { true }
-    } ?: false
+    /** Scrolls the biggest scrollable container whose shape matches the direction, then the biggest overall. */
+fun scrollNode(direction: String, target: String?): Boolean = forEachForeignRoot { root ->
+    val vertical = direction.lowercase() !in setOf("left", "right")
+    val action = when (direction.lowercase()) {
+        "up", "backward", "left" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        else -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+    }
+    val candidates = mutableListOf<AccessibilityNodeInfo>().also { collectScrollable(root, target, it) }
+    // Instagram: the stories row / tab row is a wide horizontal scrollable; a "scroll down"
+    // sent to it goes sideways. Prefer taller-than-wide containers for vertical, wide for horizontal.
+    val shapeMatched = candidates.filter { n ->
+        val r = Rect().also(n::getBoundsInScreen)
+        if (vertical) r.height() >= r.width() else r.width() >= r.height()
+    }
+    val ordered = (shapeMatched.ifEmpty { candidates })
+        .sortedByDescending { n -> Rect().also(n::getBoundsInScreen).let { it.width().toLong() * it.height() } }
+    ordered.firstOrNull { it.performAction(action) }?.let { true }
+} ?: false
 
     private fun collectScrollable(node: AccessibilityNodeInfo, target: String?, out: MutableList<AccessibilityNodeInfo>) {
         if (node.isScrollable && node.isVisibleToUser &&
