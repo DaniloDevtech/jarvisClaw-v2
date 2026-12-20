@@ -3,15 +3,19 @@ package com.farzanshibu.meowclaw.agent
 /** Level 3 grammar: one parsed command. Sequences are List<TaskCommand>. */
 sealed interface TaskCommand {
     data class OpenApp(val name: String) : TaskCommand
-    object Back : TaskCommand
-    object Home : TaskCommand
-    data class Scroll(val direction: String) : TaskCommand
+    data object Back : TaskCommand
+    data object Home : TaskCommand
+    data class Scroll(val direction: String, val amount: Float? = null) : TaskCommand
     data class ScrollToEdge(val top: Boolean) : TaskCommand
     data class Tap(val label: String) : TaskCommand
     data class TypeText(val text: String) : TaskCommand
-    object Enter : TaskCommand
+    data object Enter : TaskCommand
     data class SearchInApp(val query: String) : TaskCommand
     data class Wait(val ms: Long) : TaskCommand
+    /** L2: repeat the previous command */
+    data object Repeat : TaskCommand
+    /** L2: repeat the previous scroll with half the amount */
+    data object RepeatLess : TaskCommand
 }
 
 data class ParsedGoal(
@@ -33,6 +37,10 @@ object TaskTemplates {
 
     private val REPEAT_TWICE = Regex("\\s+twice$", RegexOption.IGNORE_CASE)
     private val REPEAT_TIMES = Regex("\\s+(\\d+)\\s+times?$|\\s+(\\d+)\\s*x$", RegexOption.IGNORE_CASE)
+    private val TRAILING_REPEAT = Regex(
+        """^(.+?)\s+(again|a little more|a bit more|bit more|little more|a tad more|more)\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun parse(goal: String): ParsedGoal? {
         val trimmed = goal.trim()
@@ -74,7 +82,6 @@ object TaskTemplates {
         var s = rest.trim().trimEnd('.', '!', '?', ',', ';', ':').trim()
         s = s.replace(Regex("""^(?:please\s+)?(?:open|launch|start|go to)\s+""", RegexOption.IGNORE_CASE), "")
         s = s.replace(Regex("""^(?:and|then|,|;)\s+""", RegexOption.IGNORE_CASE), "")
-        // Strip trailing locative prepositions, repeatedly ("…Agu on :" → "…Agu").
         val trailingPrep = Regex(
             """\s+(?:on|in|into|inside(?:\s+of)?|within|via|using|with|through|from)\s*$""",
             RegexOption.IGNORE_CASE,
@@ -131,29 +138,35 @@ object TaskTemplates {
     // ─── Level 3: compound command sequences ────────────────────
 
     private fun parseCommandSequence(goal: String): List<TaskCommand>? {
-    // Try splitting FIRST — a multi-clause phrase like "open Google and scroll down"
-    // would otherwise be eaten whole by the greedy OpenApp regex ("Google and scroll down").
-    val parts = splitClauses(goal)
-    if (parts.size > 1) {
-        val out = mutableListOf<TaskCommand>()
-        var allOk = true
-        for (p in parts) {
-            val cmds = parseCommandSequence(p)
-            if (cmds == null) { allOk = false; break }
-            out += cmds
+        // Split FIRST — a multi-clause phrase like "open Google and scroll down" would otherwise
+        // be eaten whole by the greedy OpenApp regex ("Google and scroll down").
+        val parts = splitClauses(goal)
+        if (parts.size > 1) {
+            val out = mutableListOf<TaskCommand>()
+            var allOk = true
+            for (p in parts) {
+                val cmds = parseCommandSequence(p)
+                if (cmds == null) { allOk = false; break }
+                out += cmds
+            }
+            if (allOk && out.isNotEmpty()) return out
         }
-        if (allOk && out.isNotEmpty()) return out
+        // Fall back to the whole phrase as a single clause (e.g. a tap on "Send and Receive").
+        return parseClause(goal)
     }
-    // Fall back to the whole phrase as a single clause (e.g. a tap on "Send and Receive").
-    return parseClause(goal)
-}
 
     private fun splitClauses(goal: String): List<String> {
         val byThen = goal.split(Regex("""\s*(?:,\s*|;\s*|\bthen\b)\s*""", RegexOption.IGNORE_CASE))
             .map { it.trim() }.filter { it.isNotEmpty() }
         if (byThen.size > 1) return byThen
-        return goal.split(Regex("""\s+and\s+""", RegexOption.IGNORE_CASE))
+        val byAnd = goal.split(Regex("""\s+and\s+""", RegexOption.IGNORE_CASE))
             .map { it.trim() }.filter { it.isNotEmpty() }
+        if (byAnd.size > 1) return byAnd
+        // "scroll down again" / "scroll down a little more" → ["scroll down", "again"|"a little more"]
+        TRAILING_REPEAT.matchEntire(goal.trim())?.let { m ->
+            return listOf(m.groupValues[1].trim(), m.groupValues[2].trim())
+        }
+        return listOf(goal)
     }
 
     private fun parseClause(raw: String): List<TaskCommand>? {
@@ -162,6 +175,15 @@ object TaskTemplates {
             .replace(Regex("""^(?:please\s+|jarvis[,]?\s+)""", RegexOption.IGNORE_CASE), "")
             .trim()
         if (s.isEmpty()) return null
+
+        // L2 — repeat last: must come before all other regexes
+        val lowerRaw = s.lowercase()
+        if (lowerRaw in setOf("again", "repeat", "do it again", "do that again", "repeat that", "same again")) {
+            return listOf(TaskCommand.Repeat)
+        }
+        if (lowerRaw in setOf("a little more", "a bit more", "bit more", "little more", "a tad more", "more")) {
+            return listOf(TaskCommand.RepeatLess)
+        }
 
         var repeat = 1
         if (REPEAT_TWICE.containsMatchIn(s)) {
