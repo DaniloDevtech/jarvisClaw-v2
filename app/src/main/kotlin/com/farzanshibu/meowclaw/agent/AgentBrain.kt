@@ -118,12 +118,19 @@ class AgentBrain(private val graph: AppGraph) {
         val source = if (graph.language.isOnDevice) ReplySource.LOCAL else ReplySource.LLM
 
         // Clearly multi-step wording goes straight to the screen loop; asking a
-        // model to classify it first only adds latency and a chance to misroute.
-        if (mode == Mode.AGENT && IntentRouter.screenTaskReason(text) != null) {
-            val task = AgentAction("execute_task", buildJsonObject { put("goal", text) }, "")
-            history.add("assistant", "Running task: $text")
-            return act(task, listener, source, System.currentTimeMillis() - started)
-        }
+// model to classify it first only adds latency and a chance to misroute.
+// Also route anything TaskTemplates can parse (bare "again", "a little more",
+// "back", "type hello", …) to execute_task so TaskExecutor's template hook
+// can run it deterministically — without this, "again" has no screen verb,
+// gets no execute_task, and falls into LLM chat.
+if (mode == Mode.AGENT && (
+        IntentRouter.screenTaskReason(text) != null ||
+        TaskTemplates.parse(text) != null
+    )) {
+    val task = AgentAction("execute_task", buildJsonObject { put("goal", text) }, "")
+    history.add("assistant", "Running task: $text")
+    return act(task, listener, source, System.currentTimeMillis() - started)
+}
 
         val memory = graph.memory.getAllContext()
 val memorySuffix = if (memory.isNotEmpty()) "\n\nThings you remember about the user:\n$memory" else ""
