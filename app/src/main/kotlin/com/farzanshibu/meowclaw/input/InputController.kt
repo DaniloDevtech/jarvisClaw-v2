@@ -191,21 +191,27 @@ class InputController(private val context: Context, private val shell: ShizukuSh
     }
 
     /**
-     * Scroll the main list, falling back to a swipe gesture. [amount] (0.1–0.9 of the
-     * screen) asks for a swipe of that length instead of the list's own page step.
-     */
-    suspend fun scroll(direction: String, target: String? = null, amount: Float? = null): InputResult {
-        val dir = when (direction.lowercase()) {
-            "forward" -> "down"
-            "backward" -> "up"
-            else -> direction.lowercase()
-        }
-        if (amount != null) return scrollAt(dir, amount = amount)
-        service?.let { s ->
-            if (dir in setOf("up", "down") && s.scrollNode(dir, target)) return ok("Scrolled $dir")
-        }
-        return scrollAt(dir)
+ * Scroll the main list. [amount] (0.1–0.9 of the screen) asks for a swipe of that
+ * length instead of the list's own page step.
+ *
+ * Vertical scrolls go through the swipe gesture at screen centre: scrollNode can
+ * land on an outer horizontal wrapper (Instagram's ViewPager2 is class RecyclerView,
+ * portrait-shaped, largest area — indistinguishable from the vertical feed via API
+ * alone), and SCROLL_FORWARD on it moves content sideways. Horizontal scrolls keep
+ * scrollNode — a wide container is unambiguous.
+ */
+suspend fun scroll(direction: String, target: String? = null, amount: Float? = null): InputResult {
+    val dir = when (direction.lowercase()) {
+        "forward" -> "down"
+        "backward" -> "up"
+        else -> direction.lowercase()
     }
+    if (amount != null) return scrollAt(dir, amount = amount)
+    service?.let { s ->
+        if (dir in setOf("left", "right") && s.scrollNode(dir, target)) return ok("Scrolled $dir")
+    }
+    return scrollAt(dir)
+}
 
     // ─── Two fingers ─────────────────────────────────────────────
 
