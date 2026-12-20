@@ -56,9 +56,15 @@ class ConversationHistory {
 class AgentBrain(private val graph: AppGraph) {
 
     suspend fun handle(text: String, mode: Mode, history: ConversationHistory, listener: BrainListener): BrainOutcome {
-        val s = graph.settings.current
-        val llmReady = graph.language.isConfigured
-        if (mode == Mode.AGENT && s.needleEnabled && graph.needle.isReady) {
+    val s = graph.settings.current
+    val llmReady = graph.language.isConfigured
+    // TaskTemplates-recognized commands (back, home, again, scroll, tap, …) bypass Needle:
+    // Needle has no back/home tools and hallucinated save_memory("back") and read_screen for
+    // bare verbs, which short-circuited the template path. Straight to the template route.
+    if (mode == Mode.AGENT && TaskTemplates.parse(text) != null) {
+        return runLlm(text, mode, history, listener)
+    }
+    if (mode == Mode.AGENT && s.needleEnabled && graph.needle.isReady) {
             val decision = try {
                 graph.router.route(text, s.needleMinConfidence, skipPrecheck = !llmReady)
             } catch (e: CancellationException) {
