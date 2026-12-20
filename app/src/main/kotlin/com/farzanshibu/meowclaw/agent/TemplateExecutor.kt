@@ -17,7 +17,9 @@ sealed interface TemplateResult {
 class TemplateExecutor(private val graph: AppGraph) {
 
     /** L2: last command executed by the grammar, remembered for "again" / "a little more". */
-    private var lastCommand: TaskCommand? = null
+private var lastCommand: TaskCommand? = null
+/** L2: package where the last command ran — for "again" after switching to JarvisClaw. */
+private var lastPackage: String? = null
 
     suspend fun run(parsed: ParsedGoal, onProgress: (String) -> Unit): TemplateResult {
         return when (parsed.kind) {
