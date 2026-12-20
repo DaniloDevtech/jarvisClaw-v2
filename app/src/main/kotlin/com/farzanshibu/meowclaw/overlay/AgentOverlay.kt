@@ -15,6 +15,9 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
 import android.view.animation.PathInterpolator
 import kotlin.math.PI
 import kotlin.math.sin
