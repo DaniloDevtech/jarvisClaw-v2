@@ -315,8 +315,10 @@ private var lastPackage: String? = null
                 TaskCommand.Repeat, TaskCommand.RepeatLess -> Unit
             }
             // Remember for next "again" / "a little more"
-            lastCommand = cmd
-            done++
+lastCommand = cmd
+// Remember which app we were acting in (ignore JarvisClaw's own screen)
+graph.screen.currentPackage()?.takeIf { it != graph.context.packageName }?.let { lastPackage = it }
+done++
         }
         return TemplateResult.Success("Ran $done command(s)")
     }
