@@ -208,8 +208,20 @@ private var lastPackage: String? = null
         if (commands.isEmpty()) return TemplateResult.NotApplicable("Empty command sequence")
         var done = 0
         for (rawCmd in commands) {
-            // L2: resolve Repeat / RepeatLess against the previous executed command
-            val cmd: TaskCommand = when (rawCmd) {
+    // L2: for a Repeat/RepeatLess issued while we're inside JarvisClaw (after
+    // TaskExecutor's own-screen home press), reopen the app where the last command ran.
+    if (rawCmd is TaskCommand.Repeat || rawCmd is TaskCommand.RepeatLess) {
+        val wanted = lastPackage
+        val cur = graph.screen.currentPackage()
+        if (wanted != null && wanted != cur && wanted != graph.context.packageName) {
+            onProgress("Reopening previous app")
+            graph.apps.openPackage(wanted)
+            delay(2500)
+        }
+    }
+
+    // L2: resolve Repeat / RepeatLess against the previous executed command
+    val cmd: TaskCommand = when (rawCmd) {
                 is TaskCommand.Repeat -> lastCommand
                     ?: return TemplateResult.NotApplicable("Nothing to repeat — no previous command")
                 is TaskCommand.RepeatLess -> {
