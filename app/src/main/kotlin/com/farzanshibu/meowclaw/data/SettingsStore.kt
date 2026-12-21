@@ -154,6 +154,8 @@ putInt(K_LLAMA_PORT, s.llamaPort)
         const val K_SCREENSHOTS = "send_screenshots"
         const val K_API_VISION = "api_vision"
         const val K_AGENT_ENABLED = "agent_enabled"
-        const val K_SPEAK_REPLIES = "speak_replies" // <--- ADD THIS LINE
+        const val K_SPEAK_REPLIES = "speak_replies"
+const val K_LLAMA_MODEL = "llama_model_path"
+const val K_LLAMA_PORT = "llama_port"
     }
 }
