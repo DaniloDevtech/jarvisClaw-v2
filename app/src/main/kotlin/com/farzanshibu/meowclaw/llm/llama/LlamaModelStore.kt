@@ -147,7 +147,7 @@ class LlamaModelStore(context: Context) {
 
     private fun repoDir(key: String): File {
         val repo = key.substringBefore('|')
-        return File(root, repo.replace('/', "__").let { safe(it) })
+        return File(root, repo.replace("/", "__").let { safe(it) })
     }
 
     private fun flatPath(key: String): String {
