@@ -117,6 +117,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit, onOpenLlamaMod
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 BrainSection(settings) { message -> scope.launch { snackbar.showSnackbar(message) } }
+LlamaModelsEntry(onOpenLlamaModels)
 OnDeviceSection(settings)
 ControlSection()
 
