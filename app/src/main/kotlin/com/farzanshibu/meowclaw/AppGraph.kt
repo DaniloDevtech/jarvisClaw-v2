@@ -84,7 +84,9 @@ val safetyGate by lazy {
 
     val llm = LlmClient { settings.current }
     val localModels = LocalModelManager(context)
-    val localLlm = LocalLlm(context, localModels)
+val localLlm = LocalLlm(context, localModels)
+// M1: Hugging Face GGUF downloads; served in-app from M2.
+val llamaModels = LlamaModelStore(context)
     val language = LanguageModel({ settings.current }, llm, localLlm, localModels)
     val needle = NeedleEngine(context)
     val router = IntentRouter(needle)
