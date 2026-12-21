@@ -100,7 +100,7 @@ val PROVIDERS = listOf(
 )
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit, onOpenLlamaModels: () -> Unit = {}) {
     val context = LocalContext.current
     val g = context.graph
     val c = Brutal.colors
