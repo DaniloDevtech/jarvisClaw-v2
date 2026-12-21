@@ -127,7 +127,9 @@ llamaPort = prefs.getInt(K_LLAMA_PORT, 8089),
         putBoolean(K_SCREENSHOTS, s.sendScreenshots)
         putBoolean(K_API_VISION, s.apiVision)
             putBoolean(K_AGENT_ENABLED, s.agentEnabled)
-    putBoolean(K_SPEAK_REPLIES, s.speakReplies) // <--- ADD THIS LINE
+    putBoolean(K_SPEAK_REPLIES, s.speakReplies)
+putString(K_LLAMA_MODEL, s.llamaModelPath)
+putInt(K_LLAMA_PORT, s.llamaPort)
 }
 
     companion object {
