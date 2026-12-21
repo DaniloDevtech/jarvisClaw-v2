@@ -2,6 +2,7 @@ package com.farzanshibu.meowclaw
 
 import android.app.Application
 import android.content.Context
+import com.farzanshibu.meowclaw.llm.llama.LlamaModelStore
 import com.farzanshibu.meowclaw.agent.ActionHandler
 import com.farzanshibu.meowclaw.agent.AgentBrain
 import com.farzanshibu.meowclaw.agent.AgentController
