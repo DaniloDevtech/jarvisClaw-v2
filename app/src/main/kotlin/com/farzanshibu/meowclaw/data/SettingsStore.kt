@@ -100,7 +100,9 @@ class SettingsStore(context: Context) {
         sendScreenshots = prefs.getBoolean(K_SCREENSHOTS, true),
         apiVision = prefs.getBoolean(K_API_VISION, false),
             agentEnabled = prefs.getBoolean(K_AGENT_ENABLED, true),
-    speakReplies = prefs.getBoolean(K_SPEAK_REPLIES, true), // <--- ADD THIS LINE
+    speakReplies = prefs.getBoolean(K_SPEAK_REPLIES, true),
+llamaModelPath = prefs.getString(K_LLAMA_MODEL, "") ?: "",
+llamaPort = prefs.getInt(K_LLAMA_PORT, 8089),
 )
 
     private fun write(s: AppSettings) = prefs.edit {
