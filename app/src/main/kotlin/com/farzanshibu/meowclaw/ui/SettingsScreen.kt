@@ -714,6 +714,21 @@ fun openAppInfo(context: Context) {
     )
 }
 @Composable
+private fun LlamaModelsEntry(onOpen: () -> Unit) {
+    val c = Brutal.colors
+    Section(
+        "llama.cpp models",
+        c.green,
+        "Search Hugging Face and download GGUF models (with optional vision projector and MTP head).",
+    ) {
+        BrutalButton({ onOpen() }, Modifier.fillMaxWidth(), fill = c.blue) {
+            Icon(Icons.Rounded.CloudDownload, null)
+            Spacer(Modifier.width(8.dp))
+            Text("OPEN MODEL MANAGER")
+        }
+    }
+}
+@Composable
 fun MemorySection() {
     val context = LocalContext.current
     val g = context.graph
