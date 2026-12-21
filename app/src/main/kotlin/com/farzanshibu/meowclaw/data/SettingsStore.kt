@@ -37,7 +37,10 @@ data class AppSettings(
     val apiVision: Boolean = false,
     /** Master power: off hides the floating controls, stops voice and Telegram, and refuses requests. */
         val agentEnabled: Boolean = true,
-    val speakReplies: Boolean = true, // <--- ADD THIS LINE
+    val speakReplies: Boolean = true,
+/** Absolute path of the GGUF chosen in the Local models page. */
+val llamaModelPath: String = "",
+val llamaPort: Int = 8089,
 ) {
     val effectiveMaxSteps: Int get() = if (disableMaxSteps) 999 else maxSteps
 
