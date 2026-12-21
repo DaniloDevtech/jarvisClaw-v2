@@ -55,9 +55,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable("settings") {
-                        SettingsScreen(onBack = { nav.popBackStack() }, onOpenHistory = { nav.navigate("history") })
+                        SettingsScreen(
+                            onBack = { nav.popBackStack() },
+                            onOpenHistory = { nav.navigate("history") },
+                            onOpenLlamaModels = { nav.navigate("llama") },
+                        )
                     }
                     composable("history") { TaskHistoryScreen(onBack = { nav.popBackStack() }) }
+                    composable("llama") { LlamaModelsScreen(onBack = { nav.popBackStack() }) }
                 }
                 SafetyGateDialog()
             }
