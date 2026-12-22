@@ -1,3 +1,4 @@
+import java.io.File
 import java.net.URI
 import java.util.Properties
 import java.security.MessageDigest
