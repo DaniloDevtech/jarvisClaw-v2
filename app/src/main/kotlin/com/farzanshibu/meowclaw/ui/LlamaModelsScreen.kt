@@ -88,18 +88,42 @@ fun LlamaModelsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Section(
-                    "llama.cpp",
-                    c.green,
-                    "GGUF models from Hugging Face, stored on this phone. Serving them inside the app arrives in the next update.",
-                ) {
-                    val selected = settings.llamaModelPath
-                    if (selected.isBlank()) {
-                        Text("No model selected yet.", fontSize = 13.sp, color = c.muted)
-                    } else {
-                        Text(selected.substringAfterLast('/'), fontWeight = FontWeight.Black, color = c.ink)
-                        Text(selected, fontSize = 11.sp, color = c.muted)
-                    }
-                }
+    "llama.cpp",
+    c.green,
+    "GGUF models from Hugging Face, stored on this phone. Serving them inside the app arrives in the next update.",
+) {
+    val selected = settings.llamaModelPath
+    val serverState by com.farzanshibu.meowclaw.llm.llama.LlamaServerService.state
+        .collectAsStateWithLifecycle()
+    if (selected.isBlank()) {
+        Text("No model selected yet.", fontSize = 13.sp, color = c.muted)
+    } else {
+        Text(selected.substringAfterLast('/'), fontWeight = FontWeight.Black, color = c.ink)
+        Text(selected, fontSize = 11.sp, color = c.muted)
+        Spacer(Modifier.height(8.dp))
+        when (val st = serverState) {
+            com.farzanshibu.meowclaw.llm.llama.ServerState.Running -> {
+                StatusLine(true, "Server running on port ${settings.llamaPort}")
+                BrutalButton({
+                    com.farzanshibu.meowclaw.llm.llama.LlamaServerService.stop(context)
+                }, Modifier.fillMaxWidth(), fill = c.red) { Text("STOP SERVER") }
+            }
+            com.farzanshibu.meowclaw.llm.llama.ServerState.Starting ->
+                ProgressLine("Starting llama.cpp server…", null)
+            is com.farzanshibu.meowclaw.llm.llama.ServerState.Failed -> {
+                Text("Server failed: ${st.reason}", color = c.red, fontSize = 12.sp)
+                BrutalButton({
+                    com.farzanshibu.meowclaw.llm.llama.LlamaServerService.start(context, selected, settings.llamaPort)
+                }, Modifier.fillMaxWidth(), fill = c.orange) { Text("RETRY") }
+            }
+            com.farzanshibu.meowclaw.llm.llama.ServerState.Stopped -> {
+                BrutalButton({
+                    com.farzanshibu.meowclaw.llm.llama.LlamaServerService.start(context, selected, settings.llamaPort)
+                }, Modifier.fillMaxWidth(), fill = c.green) { Text("START SERVER") }
+            }
+        }
+    }
+}
 
                 Section(
                     "Hugging Face · GGUF search",
