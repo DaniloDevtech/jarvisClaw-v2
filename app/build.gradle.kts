@@ -180,7 +180,7 @@ kotlin {
 }
 
 // REMOVED: buildCactus dependency
-tasks.named("preBuild") { dependsOn(downloadNeedleEngine) }
+tasks.named("preBuild") { dependsOn(downloadNeedleEngine, downloadLlamaServer) }
 tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }
     .configureEach { dependsOn(downloadNeedleEngine) }
 
