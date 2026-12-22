@@ -17,7 +17,7 @@ val needleEngines = mapOf(
 )
 val needleDir = layout.buildDirectory.dir("needle")
 
-val downloadNeedleEngine by tasks.registering {
+tasks.register("downloadNeedleEngine") {
     description = "Downloads and verifies the prebuilt Needle 3 static engines."
     outputs.dir(needleDir)
     doLast {
@@ -39,22 +39,22 @@ val downloadNeedleEngine by tasks.registering {
     }
 }
 
-// llama.cpp prebuilt server for arm64-v8a (CPU + OpenCL if present in the tarball).
+// llama.cpp prebuilt server for arm64-v8a — Snapdragon build carries CPU + OpenCL + Hexagon.
 val llamaTag = "b13492"
 val llamaTarball = "llama-$llamaTag-bin-android-arm64-snapdragon.tar.gz"
 val llamaSha256 = "SKIP"
 val llamaDir = layout.buildDirectory.dir("llama-server")
 
-fun sha256Of(file: java.io.File): String = MessageDigest.getInstance("SHA-256")
+fun sha256Of(file: File): String = MessageDigest.getInstance("SHA-256")
     .digest(file.readBytes())
     .joinToString("") { "%02x".format(it) }
 
-val downloadLlamaServer by tasks.registering {
-    description = "Downloads and extracts the prebuilt llama.cpp Android arm64 server."
+tasks.register("downloadLlamaServer") {
+    description = "Downloads and extracts the prebuilt llama.cpp Android arm64 Snapdragon server."
     outputs.dir(llamaDir)
     doLast {
         val target = llamaDir.get().asFile.apply { mkdirs() }
-        val archive = java.io.File(target, llamaTarball)
+        val archive = File(target, llamaTarball)
         if (!archive.isFile || (llamaSha256 != "SKIP" && sha256Of(archive) != llamaSha256)) {
             val url = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaTag/$llamaTarball"
             logger.lifecycle("Downloading $url")
@@ -63,17 +63,17 @@ val downloadLlamaServer by tasks.registering {
             }
             if (llamaSha256 != "SKIP") check(sha256Of(archive) == llamaSha256) { "llama tarball checksum mismatch" }
         }
-        val extract = java.io.File(target, "extract").apply { deleteRecursively(); mkdirs() }
+        val extract = File(target, "extract").apply { deleteRecursively(); mkdirs() }
         copy {
             from(tarTree(archive))
             into(extract)
         }
-        val outDir = java.io.File(projectDir, "src/main/jniLibs/arm64-v8a").apply { mkdirs() }
+        val outDir = File(projectDir, "src/main/jniLibs/arm64-v8a").apply { mkdirs() }
         val server = extract.walkTopDown().firstOrNull { it.isFile && it.name == "llama-server" }
             ?: error("llama-server not found in tarball")
-        server.copyTo(java.io.File(outDir, "libllama-server.so"), overwrite = true)
+        server.copyTo(File(outDir, "libllama-server.so"), overwrite = true)
         extract.walkTopDown().filter { it.isFile && it.name.endsWith(".so") }.forEach { lib ->
-            val dest = java.io.File(outDir, if (lib.name.startsWith("lib")) lib.name else "lib${lib.name}")
+            val dest = File(outDir, if (lib.name.startsWith("lib")) lib.name else "lib${lib.name}")
             lib.copyTo(dest, overwrite = true)
         }
         logger.lifecycle("llama-server staged in $outDir")
@@ -175,9 +175,9 @@ kotlin {
     jvmToolchain(17)
 }
 
-tasks.named("preBuild") { dependsOn(downloadNeedleEngine, downloadLlamaServer) }
+tasks.named("preBuild") { dependsOn("downloadNeedleEngine", "downloadLlamaServer") }
 tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }
-    .configureEach { dependsOn(downloadNeedleEngine) }
+    .configureEach { dependsOn("downloadNeedleEngine") }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
