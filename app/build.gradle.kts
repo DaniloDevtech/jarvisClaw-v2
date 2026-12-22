@@ -170,8 +170,9 @@ android {
     // REMOVED: cactusJniLibs source set
 
     packaging {
-        jniLibs.useLegacyPackaging = false
-    }
+    // llama-server runs as a child process; its .so files must be real files on disk.
+    jniLibs.useLegacyPackaging = true
+
 }
 
 kotlin {
