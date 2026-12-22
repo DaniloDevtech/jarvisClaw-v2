@@ -37,20 +37,23 @@ val downloadNeedleEngine by tasks.registering {
         }
     }
 }
+
 // llama.cpp prebuilt server for arm64-v8a (CPU + OpenCL if present in the tarball).
-// One pinned release, SHA-256 checked. Extracted to jniLibs as lib*.so so Android can
-// execute libllama-server.so from nativeLibraryDir.
 val llamaTag = "b13492"
 val llamaTarball = "llama-$llamaTag-bin-android-arm64.tar.gz"
 val llamaSha256 = "SKIP"
 val llamaDir = layout.buildDirectory.dir("llama-server")
+
+fun sha256Of(file: java.io.File): String = MessageDigest.getInstance("SHA-256")
+    .digest(file.readBytes())
+    .joinToString("") { "%02x".format(it) }
 
 val downloadLlamaServer by tasks.registering {
     description = "Downloads and extracts the prebuilt llama.cpp Android arm64 server."
     outputs.dir(llamaDir)
     doLast {
         val target = llamaDir.get().asFile.apply { mkdirs() }
-        val archive = File(target, llamaTarball)
+        val archive = java.io.File(target, llamaTarball)
         if (!archive.isFile || (llamaSha256 != "SKIP" && sha256Of(archive) != llamaSha256)) {
             val url = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaTag/$llamaTarball"
             logger.lifecycle("Downloading $url")
@@ -59,28 +62,22 @@ val downloadLlamaServer by tasks.registering {
             }
             if (llamaSha256 != "SKIP") check(sha256Of(archive) == llamaSha256) { "llama tarball checksum mismatch" }
         }
-        val extract = File(target, "extract").apply { deleteRecursively(); mkdirs() }
+        val extract = java.io.File(target, "extract").apply { deleteRecursively(); mkdirs() }
         copy {
             from(tarTree(archive))
             into(extract)
         }
-        val outDir = File(projectDir, "src/main/jniLibs/arm64-v8a").apply { mkdirs() }
-        // Server binary → libllama-server.so (executable, Android requires lib*.so naming)
+        val outDir = java.io.File(projectDir, "src/main/jniLibs/arm64-v8a").apply { mkdirs() }
         val server = extract.walkTopDown().firstOrNull { it.isFile && it.name == "llama-server" }
             ?: error("llama-server not found in tarball")
-        server.copyTo(File(outDir, "libllama-server.so"), overwrite = true)
-        // All shared libraries → lib*.so alongside it
+        server.copyTo(java.io.File(outDir, "libllama-server.so"), overwrite = true)
         extract.walkTopDown().filter { it.isFile && it.name.endsWith(".so") }.forEach { lib ->
-            val dest = File(outDir, if (lib.name.startsWith("lib")) lib.name else "lib${lib.name}")
+            val dest = java.io.File(outDir, if (lib.name.startsWith("lib")) lib.name else "lib${lib.name}")
             lib.copyTo(dest, overwrite = true)
         }
         logger.lifecycle("llama-server staged in $outDir")
     }
 }
-
-fun sha256Of(file: File): String = MessageDigest.getInstance("SHA-256")
-    .digest(file.readBytes())
-    .joinToString("") { "%02x".format(it) }
 
 val keystoreProps = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
@@ -102,7 +99,7 @@ android {
         val release = (findProperty("releaseVersion") as String?)?.removePrefix("v")?.takeIf { it.isNotBlank() }
         versionName = release ?: "2.0.0"
         versionCode = release?.let(::versionCodeOf) ?: 3000
-        
+
         // DISABLED: Prevents overwriting Jarvis with original MeowClaw
         buildConfigField("String", "UPDATE_URL", "\"\"")
 
@@ -167,19 +164,16 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
-    // REMOVED: cactusJniLibs source set
-
     packaging {
-    // llama-server runs as a child process; its .so files must be real files on disk.
-    jniLibs.useLegacyPackaging = true
-
+        // llama-server runs as a child process; its .so files must be real files on disk.
+        jniLibs.useLegacyPackaging = true
+    }
 }
 
 kotlin {
     jvmToolchain(17)
 }
 
-// REMOVED: buildCactus dependency
 tasks.named("preBuild") { dependsOn(downloadNeedleEngine, downloadLlamaServer) }
 tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }
     .configureEach { dependsOn(downloadNeedleEngine) }
@@ -204,8 +198,6 @@ dependencies {
     implementation(libs.shizuku.provider)
     implementation(libs.markdown.m3)
 
-    // REMOVED: com.cactuscompute:cactus
-
     testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
+    implementation(libs.kotlinx.coroutines.test)
 }
