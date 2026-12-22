@@ -25,7 +25,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
-    
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -39,17 +38,8 @@
         </intent>
     </queries>
 
-   <application
-    android:name=".MeowClawApp"
-    ...
-    tools:targetApi="37">
-
-    <!-- OpenCL runtime for the Adreno GPU (llama.cpp OpenCL backend, optional). -->
-    <uses-native-library
-        android:name="libOpenCL.so"
-        android:required="false" />
-
-    <activity
+    <application
+        android:name=".MeowClawApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="MeowClaw"
@@ -57,6 +47,11 @@
         android:theme="@style/Theme.MeowClaw"
         android:usesCleartextTraffic="true"
         tools:targetApi="37">
+
+        <!-- OpenCL runtime for the Adreno GPU (llama.cpp OpenCL backend, optional). -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
 
         <activity
             android:name=".ui.MainActivity"
@@ -84,7 +79,6 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-
         <service
             android:name=".service.AgentService"
             android:exported="false"
@@ -92,6 +86,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Runs user-requested phone automation tasks and Telegram remote commands in the background" />
+        </service>
+
+        <!-- Embedded llama.cpp server (child process on loopback). -->
+        <service
+            android:name=".llm.llama.LlamaServerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs a local llama.cpp inference server for on-device models" />
         </service>
 
         <!-- Notification access: read, act on and dismiss notifications; media sessions. -->
@@ -109,10 +113,11 @@
         <receiver
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
+
         <!-- Safety-gate notification action receiver. -->
-<receiver
-    android:name=".agent.SafetyGateReceiver"
-    android:exported="false" />
+        <receiver
+            android:name=".agent.SafetyGateReceiver"
+            android:exported="false" />
 
         <!-- Shizuku binder handshake (optional ADB backend). -->
         <provider
