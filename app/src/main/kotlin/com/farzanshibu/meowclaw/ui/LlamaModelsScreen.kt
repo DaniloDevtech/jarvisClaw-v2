@@ -108,8 +108,8 @@ fun LlamaModelsScreen(onBack: () -> Unit) {
                     com.farzanshibu.meowclaw.llm.llama.LlamaServerService.stop(context)
                 }, Modifier.fillMaxWidth(), fill = c.red) { Text("STOP SERVER") }
             }
-            com.farzanshibu.meowclaw.llm.llama.ServerState.Starting ->
-                ProgressLine("Starting llama.cpp server…", null)
+           com.farzanshibu.meowclaw.llm.llama.ServerState.Starting ->
+    LlamaProgress("Starting llama.cpp server…", 0f)
             is com.farzanshibu.meowclaw.llm.llama.ServerState.Failed -> {
                 Text("Server failed: ${st.reason}", color = c.red, fontSize = 12.sp)
                 BrutalButton({
