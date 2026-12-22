@@ -189,6 +189,7 @@ fun cancelSafetyGate() {
     companion object {
         const val CHANNEL_TASKS = "task_completion_channel"
         const val CHANNEL_SERVICE = "agent_service_channel"
+const val LLAMA_NOTIFICATION_ID = 4242
     }
 }
 
