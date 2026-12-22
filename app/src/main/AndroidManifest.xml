@@ -1,4 +1,3 @@
-<!-- -->
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -26,7 +25,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
-    
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -40,17 +38,8 @@
         </intent>
     </queries>
 
-   <application
-    android:name=".MeowClawApp"
-    ...
-    tools:targetApi="37">
-
-    <!-- OpenCL runtime for the Adreno GPU (llama.cpp OpenCL backend, optional). -->
-    <uses-native-library
-        android:name="libOpenCL.so"
-        android:required="false" />
-
-    <activity
+    <application
+        android:name=".MeowClawApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="MeowClaw"
@@ -58,6 +47,11 @@
         android:theme="@style/Theme.MeowClaw"
         android:usesCleartextTraffic="true"
         tools:targetApi="37">
+
+        <!-- OpenCL runtime for the Adreno GPU (llama.cpp OpenCL backend, optional). -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
 
         <activity
             android:name=".ui.MainActivity"
@@ -85,7 +79,6 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-
         <service
             android:name=".service.AgentService"
             android:exported="false"
@@ -110,10 +103,11 @@
         <receiver
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
+
         <!-- Safety-gate notification action receiver. -->
-<receiver
-    android:name=".agent.SafetyGateReceiver"
-    android:exported="false" />
+        <receiver
+            android:name=".agent.SafetyGateReceiver"
+            android:exported="false" />
 
         <!-- Shizuku binder handshake (optional ADB backend). -->
         <provider
