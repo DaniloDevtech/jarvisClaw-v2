@@ -39,8 +39,17 @@
         </intent>
     </queries>
 
-    <application
-        android:name=".MeowClawApp"
+   <application
+    android:name=".MeowClawApp"
+    ...
+    tools:targetApi="37">
+
+    <!-- OpenCL runtime for the Adreno GPU (llama.cpp OpenCL backend, optional). -->
+    <uses-native-library
+        android:name="libOpenCL.so"
+        android:required="false" />
+
+    <activity
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="MeowClaw"
