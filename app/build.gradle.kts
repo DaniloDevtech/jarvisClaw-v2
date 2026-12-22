@@ -41,7 +41,7 @@ val downloadNeedleEngine by tasks.registering {
 
 // llama.cpp prebuilt server for arm64-v8a (CPU + OpenCL if present in the tarball).
 val llamaTag = "b13492"
-val llamaTarball = "llama-$llamaTag-bin-android-arm64.tar.gz"
+val llamaTarball = "llama-$llamaTag-bin-android-arm64-snapdragon.tar.gz"
 val llamaSha256 = "SKIP"
 val llamaDir = layout.buildDirectory.dir("llama-server")
 
