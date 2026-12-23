@@ -108,7 +108,7 @@ class LlamaServerService : Service() {
                     "--host", "127.0.0.1",
                     "--port", port.toString(),
                     "--jinja",
-                    "-c", "4096",
+                    "-c", "16384",
                     "--no-warmup",
                 )
                 mmproj?.let { baseArgs += listOf("--mmproj", it.absolutePath) }
