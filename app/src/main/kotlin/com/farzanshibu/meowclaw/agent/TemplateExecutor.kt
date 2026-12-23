@@ -17,9 +17,9 @@ sealed interface TemplateResult {
 class TemplateExecutor(private val graph: AppGraph) {
 
     /** L2: last command executed by the grammar, remembered for "again" / "a little more". */
-private var lastCommand: TaskCommand? = null
-/** L2: package where the last command ran — for "again" after switching to JarvisClaw. */
-private var lastPackage: String? = null
+    private var lastCommand: TaskCommand? = null
+    /** L2: package where the last command ran — for "again" after switching to JarvisClaw. */
+    private var lastPackage: String? = null
 
     suspend fun run(parsed: ParsedGoal, onProgress: (String) -> Unit): TemplateResult {
         return when (parsed.kind) {
@@ -208,20 +208,20 @@ private var lastPackage: String? = null
         if (commands.isEmpty()) return TemplateResult.NotApplicable("Empty command sequence")
         var done = 0
         for (rawCmd in commands) {
-    // L2: for a Repeat/RepeatLess issued while we're inside JarvisClaw (after
-    // TaskExecutor's own-screen home press), reopen the app where the last command ran.
-    if (rawCmd is TaskCommand.Repeat || rawCmd is TaskCommand.RepeatLess) {
-        val wanted = lastPackage
-        val cur = graph.screen.currentPackage()
-        if (wanted != null && wanted != cur && wanted != graph.context.packageName) {
-            onProgress("Reopening previous app")
-            graph.apps.openPackage(wanted)
-            delay(2500)
-        }
-    }
+            // L2: for a Repeat/RepeatLess issued while we're inside JarvisClaw (after
+            // TaskExecutor's own-screen home press), reopen the app where the last command ran.
+            if (rawCmd is TaskCommand.Repeat || rawCmd is TaskCommand.RepeatLess) {
+                val wanted = lastPackage
+                val cur = graph.screen.currentPackage()
+                if (wanted != null && wanted != cur && wanted != graph.context.packageName) {
+                    onProgress("Reopening previous app")
+                    graph.apps.openPackage(wanted)
+                    delay(2500)
+                }
+            }
 
-    // L2: resolve Repeat / RepeatLess against the previous executed command
-    val cmd: TaskCommand = when (rawCmd) {
+            // L2: resolve Repeat / RepeatLess against the previous executed command
+            val cmd: TaskCommand = when (rawCmd) {
                 is TaskCommand.Repeat -> lastCommand
                     ?: return TemplateResult.NotApplicable("Nothing to repeat — no previous command")
                 is TaskCommand.RepeatLess -> {
@@ -294,6 +294,15 @@ private var lastPackage: String? = null
                     if (!o.success) return TemplateResult.Failed(o.message)
                     delay(800)
                 }
+                is TaskCommand.Navigate -> {
+                    val target = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(cmd.url)) cmd.url else "https://${cmd.url}"
+                    onProgress("Opening $target")
+                    val result = graph.apps.openUrl(cmd.url)
+                    if (result.startsWith("Error") || result.startsWith("Cannot")) {
+                        return TemplateResult.Failed(result)
+                    }
+                    delay(2500)
+                }
                 is TaskCommand.SearchInApp -> {
                     onProgress("Searching for \"${cmd.query}\"")
                     graph.screen.describe(null, compressed = false)
@@ -311,14 +320,13 @@ private var lastPackage: String? = null
                     onProgress("Waiting")
                     delay(cmd.ms)
                 }
-                // Repeat / RepeatLess resolved above — unreachable
                 TaskCommand.Repeat, TaskCommand.RepeatLess -> Unit
             }
             // Remember for next "again" / "a little more"
-lastCommand = cmd
-// Remember which app we were acting in (ignore JarvisClaw's own screen)
-graph.screen.currentPackage()?.takeIf { it != graph.context.packageName }?.let { lastPackage = it }
-done++
+            lastCommand = cmd
+            // Remember which app we were acting in (ignore JarvisClaw's own screen)
+            graph.screen.currentPackage()?.takeIf { it != graph.context.packageName }?.let { lastPackage = it }
+            done++
         }
         return TemplateResult.Success("Ran $done command(s)")
     }
