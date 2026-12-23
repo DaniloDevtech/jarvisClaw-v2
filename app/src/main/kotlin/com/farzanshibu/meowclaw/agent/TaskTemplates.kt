@@ -12,6 +12,7 @@ sealed interface TaskCommand {
     data object Enter : TaskCommand
     data class SearchInApp(val query: String) : TaskCommand
     data class Wait(val ms: Long) : TaskCommand
+    data class Navigate(val url: String) : TaskCommand
     /** L2: repeat the previous command */
     data object Repeat : TaskCommand
     /** L2: repeat the previous scroll with half the amount */
@@ -138,8 +139,6 @@ object TaskTemplates {
     // ─── Level 3: compound command sequences ────────────────────
 
     private fun parseCommandSequence(goal: String): List<TaskCommand>? {
-        // Split FIRST — a multi-clause phrase like "open Google and scroll down" would otherwise
-        // be eaten whole by the greedy OpenApp regex ("Google and scroll down").
         val parts = splitClauses(goal)
         if (parts.size > 1) {
             val out = mutableListOf<TaskCommand>()
@@ -151,7 +150,6 @@ object TaskTemplates {
             }
             if (allOk && out.isNotEmpty()) return out
         }
-        // Fall back to the whole phrase as a single clause (e.g. a tap on "Send and Receive").
         return parseClause(goal)
     }
 
@@ -162,7 +160,6 @@ object TaskTemplates {
         val byAnd = goal.split(Regex("""\s+and\s+""", RegexOption.IGNORE_CASE))
             .map { it.trim() }.filter { it.isNotEmpty() }
         if (byAnd.size > 1) return byAnd
-        // "scroll down again" / "scroll down a little more" → ["scroll down", "again"|"a little more"]
         TRAILING_REPEAT.matchEntire(goal.trim())?.let { m ->
             return listOf(m.groupValues[1].trim(), m.groupValues[2].trim())
         }
@@ -176,7 +173,6 @@ object TaskTemplates {
             .trim()
         if (s.isEmpty()) return null
 
-        // L2 — repeat last: must come before all other regexes
         val lowerRaw = s.lowercase()
         if (lowerRaw in setOf("again", "repeat", "do it again", "do that again", "repeat that", "same again")) {
             return listOf(TaskCommand.Repeat)
@@ -237,6 +233,15 @@ object TaskTemplates {
         Regex("""^(?:type|write|say)\s+(.+)$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
             val text = m.groupValues[1].trim().trim('"', '\'')
             if (text.isNotEmpty()) return listOf(TaskCommand.TypeText(text))
+        }
+
+        // URL navigation — must come BEFORE OpenApp, otherwise "open wikipedia.com"
+        // is eaten by the greedy app-name regex and tries to find an app "wikipedia.com".
+        Regex("""^(?:go\s+to|navigate\s+to|visit|browse(?:\s+to)?|open)\s+(?:the\s+)?(.+)$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
+            val target = m.groupValues[1].trim().trim('"', '\'')
+            if (target.contains('.') && !target.contains(' ')) {
+                return listOf(TaskCommand.Navigate(target))
+            }
         }
 
         Regex("""^(?:open|launch|start)\s+(?:the\s+|my\s+)?(.+?)(?:\s+app)?$""", RegexOption.IGNORE_CASE).matchEntire(s)?.let { m ->
