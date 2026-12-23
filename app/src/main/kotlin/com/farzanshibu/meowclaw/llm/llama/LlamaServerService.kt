@@ -7,9 +7,9 @@ import android.content.Intent
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.farzanshibu.meowclaw.R
 import com.farzanshibu.meowclaw.device.Notifier
-import com.farzanshibu.meowclaw.graph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 
 sealed interface ServerState {
     data object Stopped : ServerState
@@ -31,18 +32,11 @@ sealed interface ServerState {
     data class Failed(val reason: String) : ServerState
 }
 
-/**
- * Runs the prebuilt llama.cpp server as a child process on loopback.
- * No JNI: the binary is nativeLibraryDir/libllama-server.so, started via ProcessBuilder,
- * exposing OpenAI-compatible /v1/chat/completions on 127.0.0.1:<port>.
- * A crash in llama.cpp only stops the server — JarvisClaw survives.
- */
 class LlamaServerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var process: Process? = null
-    private var logJob: Job? = null
     private var pollJob: Job? = null
-    private var currentPort: Int = 8089
+    private var logJob: Job? = null
 
     companion object {
         private const val TAG = "LlamaServer"
@@ -72,7 +66,11 @@ class LlamaServerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopServer(); stopSelf(); return START_NOT_STICKY }
+            ACTION_STOP -> {
+                stopServer()
+                stopSelf()
+                return START_NOT_STICKY
+            }
             ACTION_START -> {
                 val model = intent.getStringExtra(EXTRA_MODEL).orEmpty()
                 val port = intent.getIntExtra(EXTRA_PORT, 8089)
@@ -85,7 +83,6 @@ class LlamaServerService : Service() {
 
     private fun startServer(modelPath: String, port: Int) {
         stopServer()
-        currentPort = port
         _state.value = ServerState.Starting
         scope.launch {
             try {
@@ -100,12 +97,12 @@ class LlamaServerService : Service() {
                     fail("Model file missing: $modelPath")
                     return@launch
                 }
-                // Companion mmproj in the same folder (auto-paired by llama.cpp).
                 val mmproj = model.parentFile?.listFiles { f ->
                     f.isFile && f.name.contains("mmproj", ignoreCase = true) && f.name.endsWith(".gguf", true)
                 }?.firstOrNull()
 
-                val args = mutableListOf(
+                val logFile = File(filesDir, "llama-server.log")
+                val baseArgs = mutableListOf(
                     server.absolutePath,
                     "-m", model.absolutePath,
                     "--host", "127.0.0.1",
@@ -114,40 +111,30 @@ class LlamaServerService : Service() {
                     "-c", "4096",
                     "--no-warmup",
                 )
-                mmproj?.let { args += listOf("--mmproj", it.absolutePath) }
+                mmproj?.let { baseArgs += listOf("--mmproj", it.absolutePath) }
 
-                val logFile = File(filesDir, "llama-server.log")
-                val pb = ProcessBuilder(args).apply {
-                    directory(filesDir)
-                    environment()["LD_LIBRARY_PATH"] = nativeDir
-                    redirectErrorStream(true)
-                    redirectOutput(logFile)
-                }
-                Log.i(TAG, "Starting: ${args.joinToString(" ")}")
-                process = pb.start()
+                val deviceText = listDevices(nativeDir)
+                val openCl = if (deviceText.contains("GPUOpenCL")) "GPUOpenCL" else null
+                Log.i(TAG, "OpenCL device: $openCl")
 
-                // Probe: does this binary carry an OpenCL device? If yes, add --device OpenCL0.
-                val hasOpenCl = probeOpenCl(nativeDir, logFile)
-                if (hasOpenCl) {
-                    Log.i(TAG, "OpenCL device present — restarting with --device OpenCL0")
-                    process?.destroy()
-                    args += listOf("--device", "OpenCL0")
-                    process = ProcessBuilder(args).apply {
-                        directory(filesDir)
-                        environment()["LD_LIBRARY_PATH"] = nativeDir
-                        redirectErrorStream(true)
-                        redirectOutput(logFile)
-                    }.start()
+                var started = false
+                if (openCl != null) {
+                    val args = baseArgs + listOf("--device", openCl, "-ngl", "99")
+                    started = launchAndWait(args, nativeDir, logFile, port, timeoutSec = 90)
+                    if (!started) {
+                        Log.w(TAG, "OpenCL start failed — falling back to CPU")
+                        process?.destroy()
+                        process = null
+                    }
                 }
-
-                // Poll /v1/models until ready (max 60 s).
-                var ready = false
-                repeat(60) {
-                    delay(1000)
-                    if (process?.isAlive != true) { fail("llama-server exited early — see llama-server.log"); return@launch }
-                    if (isReady(port)) { ready = true; return@repeat }
+                if (!started) {
+                    val args = baseArgs + listOf("-ngl", "0")
+                    started = launchAndWait(args, nativeDir, logFile, port, timeoutSec = 120)
                 }
-                if (!ready) { fail("llama-server did not answer on port $port within 60 s"); return@launch }
+                if (!started) {
+                    fail("llama-server did not become ready — see llama-server.log")
+                    return@launch
+                }
                 _state.value = ServerState.Running
                 updateNotification("llama.cpp server running on :$port")
             } catch (e: Exception) {
@@ -157,20 +144,45 @@ class LlamaServerService : Service() {
         }
     }
 
-    /** Runs the binary once with --list-devices and greps for an OpenCL device. */
-    private fun probeOpenCl(nativeDir: String, logFile: File): Boolean {
+    private suspend fun launchAndWait(
+        args: List<String>, nativeDir: String, logFile: File, port: Int, timeoutSec: Int,
+    ): Boolean {
+        val pb = ProcessBuilder(args).apply {
+            directory(filesDir)
+            environment()["LD_LIBRARY_PATH"] = "$nativeDir:/vendor/lib64"
+            redirectErrorStream(true)
+            redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
+        }
+        Log.i(TAG, "Starting: ${args.joinToString(" ")}")
+        val p = pb.start()
+        process = p
+        val deadline = System.currentTimeMillis() + timeoutSec * 1000L
+        while (System.currentTimeMillis() < deadline) {
+            delay(1000)
+            if (!p.isAlive) {
+                Log.e(TAG, "llama-server exited early (code ${p.exitValue()}) — see llama-server.log")
+                return false
+            }
+            if (isReady(port)) return true
+        }
+        Log.e(TAG, "Timed out waiting for llama-server on port $port")
+        return false
+    }
+
+    private fun listDevices(nativeDir: String): String {
+        val out = File(filesDir, "llama-devices.log")
         return runCatching {
-            val out = File(logFile.parentFile, "llama-devices.log")
+            out.writeText("")
             val p = ProcessBuilder(File(nativeDir, "libllama-server.so").absolutePath, "--list-devices")
                 .apply {
-                    environment()["LD_LIBRARY_PATH"] = nativeDir
+                    environment()["LD_LIBRARY_PATH"] = "$nativeDir:/vendor/lib64"
                     redirectErrorStream(true)
-                    redirectOutput(out)
+                    redirectOutput(ProcessBuilder.Redirect.appendTo(out))
                 }
                 .start()
-            p.waitFor()
-            out.readText().contains("OpenCL", ignoreCase = true)
-        }.getOrDefault(false)
+            p.waitFor(15, TimeUnit.SECONDS)
+            out.readText()
+        }.onFailure { Log.w(TAG, "listDevices failed: ${it.message}") }.getOrDefault("")
     }
 
     private fun isReady(port: Int): Boolean = runCatching {
@@ -188,7 +200,8 @@ class LlamaServerService : Service() {
     }
 
     private fun stopServer() {
-        pollJob?.cancel(); logJob?.cancel()
+        pollJob?.cancel()
+        logJob?.cancel()
         process?.destroy()
         process = null
         _state.value = ServerState.Stopped
@@ -211,7 +224,7 @@ class LlamaServerService : Service() {
 
     private fun updateNotification(text: String) {
         runCatching {
-            androidx.core.app.NotificationManagerCompat.from(this)
+            NotificationManagerCompat.from(this)
                 .notify(Notifier.LLAMA_NOTIFICATION_ID, notification(text))
         }
     }
