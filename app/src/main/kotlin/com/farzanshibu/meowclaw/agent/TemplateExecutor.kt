@@ -320,6 +320,19 @@ class TemplateExecutor(private val graph: AppGraph) {
                     onProgress("Waiting")
                     delay(cmd.ms)
                 }
+                is TaskCommand.ToggleRadio -> {
+                    val label = when (cmd.target) {
+                        RadioTarget.WIFI -> "Wi-Fi"
+                        RadioTarget.BLUETOOTH -> "Bluetooth"
+                    }
+                    val service = if (cmd.target == RadioTarget.WIFI) "wifi" else "bluetooth"
+                    onProgress("Turning ${if (cmd.on) "on" else "off"} $label")
+                    val result = graph.shell.run(
+                        "svc $service ${if (cmd.on) "enable" else "disable"}; echo EXIT:\$?",
+                    )
+                    if (!result.contains("EXIT:0")) return TemplateResult.Failed(result)
+                    delay(1000)
+                }
                 TaskCommand.Repeat, TaskCommand.RepeatLess -> Unit
             }
             // Remember for next "again" / "a little more"

@@ -13,11 +13,15 @@ sealed interface TaskCommand {
     data class SearchInApp(val query: String) : TaskCommand
     data class Wait(val ms: Long) : TaskCommand
     data class Navigate(val url: String) : TaskCommand
+    /** Deterministic radio toggle, executed through Shizuku rather than the LLM. */
+    data class ToggleRadio(val target: RadioTarget, val on: Boolean) : TaskCommand
     /** L2: repeat the previous command */
     data object Repeat : TaskCommand
     /** L2: repeat the previous scroll with half the amount */
     data object RepeatLess : TaskCommand
 }
+
+enum class RadioTarget { WIFI, BLUETOOTH }
 
 data class ParsedGoal(
     val kind: Kind,
@@ -40,6 +44,24 @@ object TaskTemplates {
     private val REPEAT_TIMES = Regex("\\s+(\\d+)\\s+times?$|\\s+(\\d+)\\s*x$", RegexOption.IGNORE_CASE)
     private val TRAILING_REPEAT = Regex(
         """^(.+?)\s+(again|a little more|a bit more|bit more|little more|a tad more|more)\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // Radio toggles are deterministic and must work even when Needle is unavailable.
+    private val RADIO_ON_OFF = Regex(
+        """^(?:turn|switch)\s+(on|off)\s+(?:the\s+|my\s+)?(wi-?fi|bluetooth)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RADIO_ON_OFF_SUFFIX = Regex(
+        """^(?:turn|switch)\s+(?:the\s+|my\s+)?(wi-?fi|bluetooth)\s+(on|off)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RADIO_VERB = Regex(
+        """^(enable|disable|activate|deactivate)\s+(?:the\s+|my\s+)?(wi-?fi|bluetooth)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RADIO_BARE = Regex(
+        """^(wi-?fi|bluetooth)\s+(on|off)$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -166,6 +188,26 @@ object TaskTemplates {
         return listOf(goal)
     }
 
+    private fun radioTarget(raw: String): RadioTarget =
+        if (raw.lowercase().replace("-", "") == "wifi") RadioTarget.WIFI else RadioTarget.BLUETOOTH
+
+    private fun parseRadioToggle(s: String): TaskCommand.ToggleRadio? {
+        RADIO_ON_OFF.matchEntire(s)?.let { m ->
+            return TaskCommand.ToggleRadio(radioTarget(m.groupValues[2]), m.groupValues[1].equals("on", ignoreCase = true))
+        }
+        RADIO_ON_OFF_SUFFIX.matchEntire(s)?.let { m ->
+            return TaskCommand.ToggleRadio(radioTarget(m.groupValues[1]), m.groupValues[2].equals("on", ignoreCase = true))
+        }
+        RADIO_BARE.matchEntire(s)?.let { m ->
+            return TaskCommand.ToggleRadio(radioTarget(m.groupValues[1]), m.groupValues[2].equals("on", ignoreCase = true))
+        }
+        RADIO_VERB.matchEntire(s)?.let { m ->
+            val on = m.groupValues[1].lowercase() in setOf("enable", "activate")
+            return TaskCommand.ToggleRadio(radioTarget(m.groupValues[2]), on)
+        }
+        return null
+    }
+
     private fun parseClause(raw: String): List<TaskCommand>? {
         var s = raw.trim()
             .trimEnd('.', '!', '?', ',', ';', ':')
@@ -196,6 +238,8 @@ object TaskTemplates {
         if (s.isEmpty()) return null
 
         val lower = s.lowercase()
+
+        parseRadioToggle(s)?.let { return listOf(it) }
 
         if (lower == "back" || lower == "go back" || lower == "press back" || lower == "navigate back") {
             return listOf(TaskCommand.Back)

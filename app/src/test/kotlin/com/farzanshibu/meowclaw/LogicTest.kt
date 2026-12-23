@@ -1,5 +1,8 @@
 package com.farzanshibu.meowclaw
 
+import com.farzanshibu.meowclaw.agent.RadioTarget
+import com.farzanshibu.meowclaw.agent.TaskCommand
+import com.farzanshibu.meowclaw.agent.TaskTemplates
 import com.farzanshibu.meowclaw.data.AppSettings
 import com.farzanshibu.meowclaw.data.SkillMemory
 import com.farzanshibu.meowclaw.input.InputController
@@ -234,5 +237,36 @@ class GoalFastPathTest {
         assertEquals("get_device_status", kw("what's my battery level?")!!.action)
         assertNull(kw("turn off notifications for whatsapp"))
         assertNull(kw("set volume to 40"))
+    }
+}
+
+class TaskTemplatesTest {
+    private fun commands(goal: String) = TaskTemplates.parse(goal)?.commands
+
+    @Test fun radioTogglesAreDeterministicCommands() {
+        assertEquals(
+            listOf(TaskCommand.ToggleRadio(RadioTarget.BLUETOOTH, true)),
+            commands("turn on Bluetooth"),
+        )
+        assertEquals(
+            listOf(TaskCommand.ToggleRadio(RadioTarget.WIFI, false)),
+            commands("turn off Wi-Fi"),
+        )
+        assertEquals(
+            listOf(TaskCommand.ToggleRadio(RadioTarget.BLUETOOTH, false)),
+            commands("disable bluetooth"),
+        )
+        assertEquals(
+            listOf(TaskCommand.ToggleRadio(RadioTarget.WIFI, true)),
+            commands("switch Wi-Fi on"),
+        )
+        assertEquals(
+            listOf(
+                TaskCommand.OpenApp("Settings"),
+                TaskCommand.ToggleRadio(RadioTarget.BLUETOOTH, true),
+            ),
+            commands("open Settings and activate Bluetooth"),
+        )
+        assertNull(TaskTemplates.parse("turn on the flashlight"))
     }
 }
