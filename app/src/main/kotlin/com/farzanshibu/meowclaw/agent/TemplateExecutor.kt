@@ -326,12 +326,31 @@ class TemplateExecutor(private val graph: AppGraph) {
                         RadioTarget.BLUETOOTH -> "Bluetooth"
                     }
                     val service = if (cmd.target == RadioTarget.WIFI) "wifi" else "bluetooth"
-                    onProgress("Turning ${if (cmd.on) "on" else "off"} $label")
+                    val setting = if (cmd.target == RadioTarget.WIFI) "wifi_on" else "bluetooth_on"
+                    val onOff = if (cmd.on) "on" else "off"
+                    onProgress("Turning $onOff $label")
+                    if (!graph.shell.isAvailable) {
+                        return TemplateResult.NotApplicable("$label requires Shizuku")
+                    }
                     val result = graph.shell.run(
                         "svc $service ${if (cmd.on) "enable" else "disable"}; echo EXIT:\$?",
                     )
-                    if (!result.contains("EXIT:0")) return TemplateResult.Failed(result)
-                    delay(1000)
+                    // The remote Process can misreport its wait/exit status even though the
+                    // command ran. Read back the system setting as the source of truth.
+                    if (!graph.shell.isReady) return TemplateResult.NotApplicable(result)
+                    val wanted = if (cmd.on) "1" else "0"
+                    var state = ""
+                    var attempts = 0
+                    while (attempts < 6) {
+                        state = graph.shell.run("settings get global $setting").trim()
+                            .lineSequence().lastOrNull()?.trim().orEmpty()
+                        if (state == wanted) break
+                        delay(400)
+                        attempts++
+                    }
+                    if (state != wanted) {
+                        return TemplateResult.Failed("$label did not turn $onOff: $result")
+                    }
                 }
                 TaskCommand.Repeat, TaskCommand.RepeatLess -> Unit
             }

@@ -32,7 +32,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.coroutines.resume
 
 /** Runs `adb shell`-level commands through Shizuku when it is installed and authorised. */
@@ -69,25 +72,44 @@ class ShizukuShell {
     suspend fun run(command: String, timeoutSeconds: Long = 15): String = withContext(Dispatchers.IO) {
         if (!isAvailable) return@withContext "Error: Shizuku is not running. Please start Shizuku first."
         if (!hasPermission && !requestPermission()) return@withContext "Error: Shizuku permission denied."
+        var pool: ExecutorService? = null
         try {
             val method = Shizuku::class.java.getDeclaredMethod(
                 "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java,
             ).apply { isAccessible = true }
             val process = method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroy()
-                return@withContext "Error: command timed out"
+            val executor = Executors.newCachedThreadPool()
+            pool = executor
+            val stdout = executor.submit<String> {
+                process.inputStream.bufferedReader().use { it.readText() }
             }
-            val out = process.inputStream.bufferedReader().readText().trim()
-            val err = process.errorStream.bufferedReader().readText().trim()
+            val stderr = executor.submit<String> {
+                process.errorStream.bufferedReader().use { it.readText() }
+            }
+            // Shizuku's remote Process does not override waitFor(timeout, TimeUnit) and its
+            // exitValue() throws a different exception than the JDK expects. Use the
+            // blocking waitFor() on a worker thread and bound it with Future.get().
+            val waiter = executor.submit<Int> { process.waitFor() }
+            val exitCode = try {
+                waiter.get(timeoutSeconds, TimeUnit.SECONDS)
+            } catch (e: TimeoutException) {
+                runCatching { process.destroy() }
+                return@withContext "Error: command timed out"
+            } catch (e: Exception) {
+                runCatching { process.destroy() }
+                return@withContext "Error running command: ${e.cause?.message ?: e.message}"
+            }
+            val out = stdout.get(2, TimeUnit.SECONDS).trim()
+            val err = stderr.get(2, TimeUnit.SECONDS).trim()
             when {
                 out.isNotEmpty() -> out
-                err.isNotEmpty() -> if (process.exitValue() != 0) "Error: $err" else err
+                err.isNotEmpty() -> if (exitCode != 0) "Error: $err" else err
                 else -> "Command executed (no output)"
             }
         } catch (e: Exception) {
             "Error running command: ${e.cause?.message ?: e.message}"
+        } finally {
+            pool?.shutdownNow()
         }
     }
 
