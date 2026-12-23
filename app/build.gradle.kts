@@ -42,7 +42,7 @@ tasks.register("downloadNeedleEngine") {
 // llama.cpp prebuilt server for arm64-v8a — Snapdragon build carries CPU + OpenCL + Hexagon.
 val llamaTag = "b13492"
 val llamaTarball = "llama-$llamaTag-bin-android-arm64-snapdragon.tar.gz"
-val llamaSha256 = "SKIP"
+val llamaSha256 = "07f6717379ef0c4827f235a51c11a0ebada6443fc216fb0c30f89fb16db48702"
 val llamaDir = layout.buildDirectory.dir("llama-server")
 
 fun sha256Of(file: File): String = MessageDigest.getInstance("SHA-256")
