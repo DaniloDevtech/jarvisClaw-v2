@@ -117,14 +117,32 @@ class LlamaServerService : Service() {
                 val openCl = if (deviceText.contains("GPUOpenCL")) "GPUOpenCL" else null
                 Log.i(TAG, "OpenCL device: $openCl")
 
+                val mtpArgs = if (supportsMtp(model)) {
+                    Log.i(TAG, "MTP speculative decoding enabled for ${model.name}")
+                    listOf("--spec-type", "draft-mtp")
+                } else {
+                    emptyList()
+                }
+
                 var started = false
                 if (openCl != null) {
-                    val args = baseArgs + listOf("--device", openCl, "-ngl", "99")
-                    started = launchAndWait(args, nativeDir, logFile, port, timeoutSec = 90)
+                    if (mtpArgs.isNotEmpty()) {
+                        val args = baseArgs + mtpArgs + listOf("--device", openCl, "-ngl", "99")
+                        started = launchAndWait(args, nativeDir, logFile, port, timeoutSec = 90)
+                        if (!started) {
+                            Log.w(TAG, "OpenCL+MTP start failed — retrying without MTP")
+                            process?.destroy()
+                            process = null
+                        }
+                    }
                     if (!started) {
-                        Log.w(TAG, "OpenCL start failed — falling back to CPU")
-                        process?.destroy()
-                        process = null
+                        val args = baseArgs + listOf("--device", openCl, "-ngl", "99")
+                        started = launchAndWait(args, nativeDir, logFile, port, timeoutSec = 90)
+                        if (!started) {
+                            Log.w(TAG, "OpenCL start failed — falling back to CPU")
+                            process?.destroy()
+                            process = null
+                        }
                     }
                 }
                 if (!started) {
@@ -142,6 +160,12 @@ class LlamaServerService : Service() {
                 fail(e.message ?: "unknown error")
             }
         }
+    }
+
+    /** Qwen MTP variants advertise the head in the filename or repository folder. */
+    private fun supportsMtp(model: File): Boolean {
+        val hint = (model.name + " " + model.parentFile?.name.orEmpty()).lowercase()
+        return "mtp" in hint
     }
 
     private suspend fun launchAndWait(
