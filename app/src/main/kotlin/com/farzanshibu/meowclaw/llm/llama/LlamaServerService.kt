@@ -102,6 +102,8 @@ class LlamaServerService : Service() {
                 }?.firstOrNull()
 
                 val logFile = File(filesDir, "llama-server.log")
+                // The app's local requests are sequential. One slot keeps the KV cache small
+                // and avoids memory pressure that throttles generation on the phone.
                 val baseArgs = mutableListOf(
                     server.absolutePath,
                     "-m", model.absolutePath,
@@ -110,8 +112,16 @@ class LlamaServerService : Service() {
                     "--jinja",
                     "-c", "16384",
                     "--no-warmup",
+                    "--parallel", "1",
                 )
-                mmproj?.let { baseArgs += listOf("--mmproj", it.absolutePath) }
+                // Screenshots are optional; don't pay for the vision projector when it is off.
+                val sendScreenshots = getSharedPreferences("meowclaw", MODE_PRIVATE)
+                    .getBoolean("send_screenshots", true)
+                if (sendScreenshots) {
+                    mmproj?.let { baseArgs += listOf("--mmproj", it.absolutePath) }
+                } else if (mmproj != null) {
+                    Log.i(TAG, "Vision projector skipped: screenshots are disabled")
+                }
 
                 val deviceText = listDevices(nativeDir)
                 val openCl = if (deviceText.contains("GPUOpenCL")) "GPUOpenCL" else null
