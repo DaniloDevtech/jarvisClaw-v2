@@ -129,10 +129,10 @@ class LlamaServerService : Service() {
 
                 var started = false
                 if (openCl != null) {
-                    // Four threads measured ~14.4 tok/s vs ~13.0 with the default eight
-                    // on the Poco F7 Pro; the GPU does the model work, so the extra CPU
-                    // threads only add contention. Keep the default for the CPU fallback.
-                    val args = baseArgs + listOf("--device", openCl, "-ngl", "99", "--threads", "4")
+                    // Six threads measured ~14.4-14.9 tok/s Chat and ~11.6 tok/s Agent
+                    // on the Poco F7 Pro, versus ~12.8-13.0 Chat at the default eight and
+                    // a long-context Agent regression at four. Keep the default for CPU fallback.
+                    val args = baseArgs + listOf("--device", openCl, "-ngl", "99", "--threads", "6")
                     started = launchAndWait(args, nativeDir, logFile, port, timeoutSec = 90)
                     if (!started) {
                         Log.w(TAG, "OpenCL start failed — falling back to CPU")
