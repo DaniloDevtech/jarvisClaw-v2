@@ -132,7 +132,19 @@ android {
     }
 
     signingConfigs {
-        if (keystoreProps.getProperty("storeFile") != null) {
+        val ciKeystore = System.getenv("JARVIS_KEYSTORE_FILE")
+            ?.let { rootProject.file(it) }
+            ?.takeIf { it.isFile }
+        if (ciKeystore != null) {
+            // CI provides a fixed keystore so every build has the same signature.
+            create("release") {
+                storeFile = ciKeystore
+                storeType = "PKCS12"
+                storePassword = System.getenv("JARVIS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("JARVIS_KEY_ALIAS")
+                keyPassword = System.getenv("JARVIS_KEY_PASSWORD")
+            }
+        } else if (keystoreProps.getProperty("storeFile") != null) {
             create("release") {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
                 storePassword = keystoreProps.getProperty("storePassword")
@@ -143,6 +155,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Sign debug builds with the same fixed key as CI so updates install in place.
+            if (System.getenv("JARVIS_KEYSTORE_FILE") != null) {
+                signingConfigs.findByName("release")?.let { signingConfig = it }
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
