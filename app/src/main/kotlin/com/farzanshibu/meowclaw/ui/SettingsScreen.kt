@@ -100,7 +100,7 @@ val PROVIDERS = listOf(
 )
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit, onOpenLlamaModels: () -> Unit) {
     val context = LocalContext.current
     val g = context.graph
     val c = Brutal.colors
@@ -116,7 +116,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
                     .padding(horizontal = 14.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                BrainSection(settings) { message -> scope.launch { snackbar.showSnackbar(message) } }
+                BrainSection(settings, onOpenLlamaModels = onOpenLlamaModels) { message -> scope.launch { snackbar.showSnackbar(message) } }
 OnDeviceSection(settings)
 ControlSection()
 
@@ -224,16 +224,31 @@ fun ScreenHeader(title: String, accent: Color, onBack: (() -> Unit)?, trailing: 
 /** Where the "big brain" runs: an API or an on-device model. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BrainSection(settings: AppSettings, showMessage: (String) -> Unit) {
+fun BrainSection(
+    settings: AppSettings,
+    onOpenLlamaModels: (() -> Unit)? = null,
+    showMessage: (String) -> Unit,
+) {
     val g = LocalContext.current.graph
     val c = Brutal.colors
     Section("Brain", c.yellow, "Chat and multi-step tasks. Pick an on-device model or any OpenAI-compatible API.") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Choice("ON-DEVICE", settings.llmProvider == LlmProvider.ON_DEVICE, c.yellow, Modifier.weight(1f)) {
                 g.settings.update { it.copy(llmProvider = LlmProvider.ON_DEVICE) }
             }
             Choice("API", settings.llmProvider == LlmProvider.API, c.blue, Modifier.weight(1f)) {
                 g.settings.update { it.copy(llmProvider = LlmProvider.API) }
+            }
+            if (onOpenLlamaModels != null) {
+                BrutalIconButton(
+                    Icons.Rounded.CloudDownload,
+                    "Local models",
+                    onOpenLlamaModels,
+                    fill = c.green,
+                )
             }
         }
         Spacer(Modifier.height(6.dp))

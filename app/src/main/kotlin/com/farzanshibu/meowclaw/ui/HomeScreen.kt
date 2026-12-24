@@ -121,20 +121,21 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlam
         accessibilityOn = AgentAccessibilityService.isRunning()
         onPauseOrDispose { }
     }
-    // New messages animate into view, but token streaming only snaps to the
-    // bottom. Restarting an animated scroll on every token made the chat bounce.
+    // The chat is laid out bottom-up with the newest message at index 0.
+    // New messages animate into view, while token streaming only snaps to the
+    // bottom; restarting an animated scroll on every token made the chat bounce.
     LaunchedEffect(ui.messages.size, ui.busy) {
         if (ui.messages.isNotEmpty()) {
             if (ui.busy) {
-                listState.scrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+                listState.scrollToItem(0)
             } else {
-                listState.animateScrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+                listState.animateScrollToItem(0)
             }
         }
     }
     LaunchedEffect(ui.messages.lastOrNull()?.content?.length, ui.busy) {
         if (ui.busy && ui.messages.isNotEmpty()) {
-            listState.scrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+            listState.scrollToItem(0)
         }
     }
 
@@ -213,8 +214,6 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlam
                     Spacer(Modifier.width(10.dp))
                     BrutalIconButton(Icons.Rounded.Add, "New chat", g.controller::newChat, enabled = !ui.busy, fill = c.yellow)
                     Spacer(Modifier.width(8.dp))
-                    BrutalIconButton(Icons.Rounded.CloudDownload, "Local models", onOpenLlamaModels)
-                    Spacer(Modifier.width(8.dp))
                     BrutalIconButton(Icons.Rounded.Settings, "Settings", onOpenSettings)
                 }
 
@@ -240,10 +239,11 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlam
                     } else {
                         LazyColumn(
                             state = listState,
+                            reverseLayout = true,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            itemsIndexed(ui.messages) { _, message -> MessageBubble(message) }
+                            itemsIndexed(ui.messages.asReversed()) { _, message -> MessageBubble(message) }
                         }
                     }
                 }

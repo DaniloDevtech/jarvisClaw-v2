@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(
                             onBack = { nav.popBackStack() },
                             onOpenHistory = { nav.navigate("history") },
+                            onOpenLlamaModels = { nav.navigate("llama") },
                         )
                     }
                     composable("history") { TaskHistoryScreen(onBack = { nav.popBackStack() }) }
