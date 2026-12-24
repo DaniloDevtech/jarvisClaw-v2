@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Menu
@@ -55,6 +56,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,14 +84,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.farzanshibu.meowclaw.AgentAccessibilityService
 import com.farzanshibu.meowclaw.agent.Mode
+import com.farzanshibu.meowclaw.agent.TaskTelemetry
 import com.farzanshibu.meowclaw.graph
 import com.farzanshibu.meowclaw.llm.needle.NeedleState
 import com.farzanshibu.meowclaw.update.UpdateState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit) {
+fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlamaModels: () -> Unit) {
     val context = LocalContext.current
     val g = context.graph
     val c = Brutal.colors
@@ -103,6 +107,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit) {
     val listState = rememberLazyListState()
     var input by remember { mutableStateOf("") }
     val listening by g.handsFree.active.collectAsStateWithLifecycle()
+    val taskTelemetry by g.taskExecutor.telemetry.collectAsStateWithLifecycle()
     var accessibilityOn by remember { mutableStateOf(AgentAccessibilityService.isRunning()) }
     // Recomposed when settings or model downloads change.
     @Suppress("UNUSED_EXPRESSION") settings; @Suppress("UNUSED_EXPRESSION") modelStates
@@ -173,6 +178,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     DrawerLink(Icons.Rounded.History, "Task history", c.green) { scope.launch { drawer.close() }; onOpenHistory() }
                     Spacer(Modifier.height(10.dp))
+                    DrawerLink(Icons.Rounded.CloudDownload, "Local models", c.blue) { scope.launch { drawer.close() }; onOpenLlamaModels() }
+                    Spacer(Modifier.height(10.dp))
                     DrawerLink(Icons.Rounded.Settings, "Settings", c.purple) { scope.launch { drawer.close() }; onOpenSettings() }
                 }
             }
@@ -192,6 +199,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit) {
                     BrutalSwitch(settings.agentEnabled, { on -> g.settings.update { it.copy(agentEnabled = on) } })
                     Spacer(Modifier.width(10.dp))
                     BrutalIconButton(Icons.Rounded.Add, "New chat", g.controller::newChat, enabled = !ui.busy, fill = c.yellow)
+                    Spacer(Modifier.width(8.dp))
+                    BrutalIconButton(Icons.Rounded.CloudDownload, "Local models", onOpenLlamaModels)
                     Spacer(Modifier.width(8.dp))
                     BrutalIconButton(Icons.Rounded.Settings, "Settings", onOpenSettings)
                 }
@@ -226,7 +235,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit) {
                     }
                 }
 
-                if (ui.busy) WorkingBar(onStop = g.controller::cancel)
+                if (ui.busy) WorkingBar(onStop = g.controller::cancel, telemetry = taskTelemetry)
 
                 InputBar(
                     value = input,
@@ -339,21 +348,43 @@ private fun Banner(text: String, action: String, accent: Color, onAction: () -> 
 }
 
 @Composable
-private fun WorkingBar(onStop: () -> Unit) {
+private fun WorkingBar(onStop: () -> Unit, telemetry: TaskTelemetry?) {
     val c = Brutal.colors
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.material3.LinearProgressIndicator(
-            Modifier.weight(1f).height(10.dp).brutal(c.surface, c.ink, c.shadow, 5.dp, shadowOffset = 0.dp, border = 2.dp),
-            color = c.pink, trackColor = c.surface,
-        )
-        Spacer(Modifier.width(10.dp))
-        BrutalButton(onStop, fill = c.red, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-            Icon(Icons.Rounded.Stop, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("STOP", fontSize = 12.sp)
+    val live = telemetry?.takeIf { it.running && it.tokens > 0 }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+        if (live != null) {
+            var elapsedMs by remember(live.startedAtMs) {
+                mutableLongStateOf(System.currentTimeMillis() - live.startedAtMs)
+            }
+            LaunchedEffect(live.startedAtMs) {
+                while (true) {
+                    elapsedMs = System.currentTimeMillis() - live.startedAtMs
+                    delay(500)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${formatSpeed(live.tokensPerSecond)} tok/s · ${live.tokens} tok",
+                    fontSize = 11.sp, fontFamily = Brutal.Mono, fontWeight = FontWeight.Black, color = c.ink,
+                )
+                Text(formatDuration(elapsedMs), fontSize = 11.sp, fontFamily = Brutal.Mono, color = c.muted)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.LinearProgressIndicator(
+                Modifier.weight(1f).height(10.dp).brutal(c.surface, c.ink, c.shadow, 5.dp, shadowOffset = 0.dp, border = 2.dp),
+                color = c.pink, trackColor = c.surface,
+            )
+            Spacer(Modifier.width(10.dp))
+            BrutalButton(onStop, fill = c.red, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                Icon(Icons.Rounded.Stop, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("STOP", fontSize = 12.sp)
+            }
         }
     }
 }

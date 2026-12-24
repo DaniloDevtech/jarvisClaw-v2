@@ -74,6 +74,16 @@ fun MessageBubble(message: ChatMessage) {
                         SourceTag(message.source, message.latencyMs)
                     }
                 }
+                if (message.taskDurationMs != null || message.tokensPerSecond != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        message.taskDurationMs?.let { Tag("total · ${formatDuration(it)}", c.purple) }
+                        message.tokensPerSecond?.let { speed ->
+                            val tokens = message.totalTokens?.let { "$it tok · " }.orEmpty()
+                            Tag("$tokens${formatSpeed(speed)} tok/s", c.orange, icon = Icons.Rounded.Bolt)
+                        }
+                    }
+                }
             }
         }
     }
@@ -82,7 +92,7 @@ fun MessageBubble(message: ChatMessage) {
 @Composable
 private fun SourceTag(source: ReplySource?, latencyMs: Long?) {
     val c = Brutal.colors
-    val time = latencyMs?.let { if (it < 1000) " · $it ms" else " · %.1f s".format(it / 1000.0) }.orEmpty()
+    val time = latencyMs?.let { " · ${formatDuration(it)}" }.orEmpty()
     when (source) {
         ReplySource.NEEDLE -> Tag("needle$time", c.green, icon = Icons.Rounded.Bolt)
         ReplySource.LOCAL -> Tag("on-device$time", c.yellow, icon = Icons.Rounded.Memory)
@@ -90,3 +100,14 @@ private fun SourceTag(source: ReplySource?, latencyMs: Long?) {
         else -> Unit
     }
 }
+
+fun formatDuration(ms: Long): String {
+    if (ms < 1_000) return "$ms ms"
+    val totalSeconds = ms / 1_000
+    if (totalSeconds < 60) return "%.1f s".format(ms / 1000.0)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return if (minutes < 60) "${minutes}m ${seconds}s" else "${minutes / 60}h ${minutes % 60}m"
+}
+
+fun formatSpeed(tokensPerSecond: Double): String = "%.1f".format(tokensPerSecond)

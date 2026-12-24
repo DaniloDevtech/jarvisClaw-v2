@@ -67,6 +67,7 @@ class AgentController(private val graph: AppGraph) {
             return
         }
         steering.clear()
+        graph.taskExecutor.resetTelemetry()
         graph.liveStatus.start(trimmed)
         state.update { it.copy(busy = true) }
         AgentService.sync(graph.context)
@@ -119,7 +120,10 @@ class AgentController(private val graph: AppGraph) {
             }
 
             try {
-                when (val outcome = graph.brain.handle(trimmed, mode, history, listener)) {
+                val requestStartedAt = System.currentTimeMillis()
+                val outcome = graph.brain.handle(trimmed, mode, history, listener)
+                val requestDurationMs = System.currentTimeMillis() - requestStartedAt
+                when (outcome) {
                     is BrainOutcome.Reply -> {
                         if (placeholderLive && placeholderIndex in state.value.messages.indices) {
                             replaceAt(placeholderIndex, ChatMessage("assistant", outcome.text, source = outcome.source, latencyMs = outcome.latencyMs))
@@ -133,11 +137,19 @@ class AgentController(private val graph: AppGraph) {
                         }
                     }
                     is BrainOutcome.Acted -> {
+                        val isTask = outcome.action.action == "execute_task"
+                        val telemetry = if (isTask) graph.taskExecutor.telemetry.value else null
+                        val taskTokens = telemetry?.tokens?.takeIf { it > 0 }
+                        val taskSpeed = telemetry?.takeIf { it.tokens > 0 && it.llmMs > 0 }?.tokensPerSecond
                         dropPlaceholder()
                         append(
                             ChatMessage(
                                 "assistant", outcome.response, actionResult = outcome.result,
-                                source = outcome.source, latencyMs = outcome.latencyMs,
+                                source = outcome.source,
+                                latencyMs = if (isTask) null else outcome.latencyMs,
+                                totalTokens = taskTokens,
+                                tokensPerSecond = taskSpeed,
+                                taskDurationMs = if (isTask) requestDurationMs else null,
                             ),
                         )
                         if (outcome.action.action != "execute_task") {

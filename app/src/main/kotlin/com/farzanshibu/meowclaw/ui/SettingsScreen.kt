@@ -100,7 +100,7 @@ val PROVIDERS = listOf(
 )
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit, onOpenLlamaModels: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit) {
     val context = LocalContext.current
     val g = context.graph
     val c = Brutal.colors
@@ -117,7 +117,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHistory: () -> Unit, onOpenLlamaMod
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 BrainSection(settings) { message -> scope.launch { snackbar.showSnackbar(message) } }
-LlamaModelsEntry(onOpenLlamaModels)
 OnDeviceSection(settings)
 ControlSection()
 
@@ -712,21 +711,6 @@ fun openAppInfo(context: Context) {
     context.startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).newTask(),
     )
-}
-@Composable
-private fun LlamaModelsEntry(onOpen: () -> Unit) {
-    val c = Brutal.colors
-    Section(
-        "llama.cpp models",
-        c.green,
-        "Search Hugging Face and download GGUF models (with optional vision projector and MTP head).",
-    ) {
-        BrutalButton({ onOpen() }, Modifier.fillMaxWidth(), fill = c.blue) {
-            Icon(Icons.Rounded.CloudDownload, null)
-            Spacer(Modifier.width(8.dp))
-            Text("OPEN MODEL MANAGER")
-        }
-    }
 }
 @Composable
 fun MemorySection() {

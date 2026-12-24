@@ -12,6 +12,10 @@ import com.farzanshibu.meowclaw.service.LiveTask.Phase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,11 +23,30 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+/** Live counters for the running task, shown in chat and task notifications. */
+data class TaskTelemetry(
+    val startedAtMs: Long = System.currentTimeMillis(),
+    val tokens: Int = 0,
+    val llmMs: Long = 0,
+    val running: Boolean = true,
+) {
+    /** Average LLM throughput: prompt + completion tokens over actual LLM call time. */
+    val tokensPerSecond: Double
+        get() = if (llmMs > 0) tokens * 1000.0 / llmMs else 0.0
+}
+
 /**
  * Multi-step UI automation: read the screen, ask the LLM for the next step,
  * act with the virtual mouse/keyboard, repeat until done.
  */
 class TaskExecutor(private val graph: AppGraph) {
+
+    private val _telemetry = MutableStateFlow<TaskTelemetry?>(null)
+    val telemetry: StateFlow<TaskTelemetry?> = _telemetry.asStateFlow()
+
+    fun resetTelemetry() {
+        _telemetry.value = null
+    }
 
     /** Chunked log under tag "TaskDebug" — read with: adb logcat -s TaskDebug:V */
     private fun dbg(msg: String) {
@@ -38,7 +61,9 @@ class TaskExecutor(private val graph: AppGraph) {
     }
 
     suspend fun execute(goal: String, onProgress: (String) -> Unit): String {
+        _telemetry.value = TaskTelemetry(startedAtMs = System.currentTimeMillis())
         if (!graph.input.isAccessibilityReady) {
+            _telemetry.update { it?.copy(running = false) }
             return "Accessibility service is not enabled. Go to Settings → Accessibility → MeowClaw Screen Control and enable it."
         }
         val results = mutableListOf("Starting task: $goal")
@@ -47,6 +72,7 @@ class TaskExecutor(private val graph: AppGraph) {
         graph.input.label("Working…")
         live { it.copy(phase = Phase.STARTING, maxSteps = graph.settings.current.effectiveMaxSteps) }
         var totalTokens = 0
+        var totalLlmMs = 0L
         var step = 0
         try {
             // Keep the agent from reading or touching its own chat, including skill replays.
@@ -219,8 +245,8 @@ class TaskExecutor(private val graph: AppGraph) {
                 graph.input.label("Thinking…")
                 live { it.copy(phase = Phase.THINKING, step = step + 1) }
                 val image = if (graph.language.acceptsImages) graph.screen.screenshot(graph.context.cacheDir) else null
-                val parsed = try {
-                    askForStep(prompt, image).also { totalTokens += it.second }.first
+                val stepReply = try {
+                    askForStep(prompt, image)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -229,6 +255,10 @@ class TaskExecutor(private val graph: AppGraph) {
                     return finish(goal, "Failed", totalTokens, step, results, "Task Error", "AI encountered an error.",
                         "AI Error: ${e.message}", "I could not complete the task because the AI service failed.")
                 }
+                totalTokens += stepReply.tokens
+                totalLlmMs += stepReply.llmMs
+                _telemetry.update { it?.copy(tokens = totalTokens, llmMs = totalLlmMs) }
+                val parsed = stepReply.parsed
                 if (parsed == null) {
                     results += "Step ${step + 1}: could not parse the AI response"
                     return finish(goal, "Failed", totalTokens, step, results, "Task Error", "AI formatting error.",
@@ -349,17 +379,22 @@ class TaskExecutor(private val graph: AppGraph) {
             }
             throw e
         } finally {
+            _telemetry.update { it?.copy(running = false) }
             graph.input.endSession()
         }
     }
 
+    private data class StepReply(val parsed: JsonObject?, val tokens: Int, val llmMs: Long)
+
     /** Asks the LLM for one step; retries once when the reply is not JSON. */
-    private suspend fun askForStep(prompt: String, image: ScreenImage?): Pair<JsonObject?, Int> {
+    private suspend fun askForStep(prompt: String, image: ScreenImage?): StepReply {
         var tokens = 0
+        var llmMs = 0L
         val fullPrompt = if (image != null) "$prompt\n(A screenshot of the current screen is attached.)" else prompt
         repeat(2) { attempt ->
             // A malformed tool call is retried once as plain JSON output.
             val useTools = attempt == 0
+            val startedAt = System.nanoTime()
             val response = graph.language.complete(
                 Prompts.TASK_SYSTEM, fullPrompt, image,
                 tools = if (useTools) Prompts.TASK_TOOLS else null,
@@ -368,6 +403,7 @@ class TaskExecutor(private val graph: AppGraph) {
                 cloudTools = if (useTools) Prompts.TASK_TOOLS_CLOUD else null,
                 cloudToolSystem = Prompts.TASK_TOOL_SYSTEM_CLOUD,
             )
+            llmMs += (System.nanoTime() - startedAt) / 1_000_000
             tokens += response.totalTokens
             // Qwen sometimes wraps its tool call in <tool_call>...</tool_call>.
             val rawText = response.content.trim()
@@ -376,12 +412,12 @@ class TaskExecutor(private val graph: AppGraph) {
             val parsed = runCatching {
                 AppJson.parseToJsonElement(com.farzanshibu.meowclaw.llm.LlmClient.extractJson(innerJson)).jsonObject
             }.getOrNull()
-            if (parsed != null) return parsed to tokens
+            if (parsed != null) return StepReply(parsed, tokens, llmMs)
             Log.w(TAG, "Unparseable step (attempt ${attempt + 1}): ${response.content.take(300)}")
             dbg("=== UNPARSEABLE attempt ${attempt + 1}: ${response.content.take(300)} ===")
             delay(2_000)
         }
-        return null to tokens
+        return StepReply(null, tokens, llmMs)
     }
 
     private suspend fun replay(skill: SavedSkill, results: MutableList<String>, onProgress: (String) -> Unit): Boolean {
@@ -427,6 +463,7 @@ class TaskExecutor(private val graph: AppGraph) {
         goal: String, status: String, tokens: Int, steps: Int, trace: List<String>,
         title: String, body: String, toast: String, reply: String,
     ): String {
+        _telemetry.update { it?.copy(running = false) }
         graph.notifier.taskFinished(title, body)
         graph.taskHistory.log(goal, status, tokens, steps, trace)
         graph.toaster.show(toast)

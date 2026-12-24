@@ -34,6 +34,9 @@ data class ChatMessage(
     val actionResult: AgentActionResult? = null,
     val source: ReplySource? = null,
     val latencyMs: Long? = null,
+    val totalTokens: Int? = null,
+    val tokensPerSecond: Double? = null,
+    val taskDurationMs: Long? = null,
     val isProgress: Boolean = false,
 ) {
     val isUser: Boolean get() = role == "user"

@@ -52,13 +52,13 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             onOpenSettings = { nav.navigate("settings") },
                             onOpenHistory = { nav.navigate("history") },
+                            onOpenLlamaModels = { nav.navigate("llama") },
                         )
                     }
                     composable("settings") {
                         SettingsScreen(
                             onBack = { nav.popBackStack() },
                             onOpenHistory = { nav.navigate("history") },
-                            onOpenLlamaModels = { nav.navigate("llama") },
                         )
                     }
                     composable("history") { TaskHistoryScreen(onBack = { nav.popBackStack() }) }
