@@ -259,5 +259,8 @@ $TASK_RULES
         ToolSpec("wait_for", "Wait until this text appears on screen", mapOf("text" to (S to "text to wait for"), "timeout_seconds" to (I to "max seconds, default 8")), listOf("text")),
         ToolSpec("wait", "Wait a moment for content to load"),
         ToolSpec("done", "The task is fully complete", mapOf("summary" to (S to "what was done")), listOf("summary")),
-    ).map { it.copy(params = it.params + ("reasoning" to (S to "one sentence: why this step"))) }
+    ).map {
+        // Blank description: toJson omits it, while the system prompt still requires the argument.
+        it.copy(params = it.params + ("reasoning" to (S to "")))
+    }
 }
