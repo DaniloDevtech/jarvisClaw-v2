@@ -37,12 +37,7 @@ fun List<ToolSpec>.toJson(): JsonArray = buildJsonArray {
                     put("type", "object")
                     put("properties", buildJsonObject {
                         tool.params.forEach { (name, spec) ->
-                            // The shared reasoning argument is explained once in the system prompt;
-                            // repeating its description in every tool schema wastes prompt tokens.
-                            put(name, buildJsonObject {
-                                put("type", spec.first)
-                                if (spec.second.isNotBlank()) put("description", spec.second)
-                            })
+                            put(name, buildJsonObject { put("type", spec.first); put("description", spec.second) })
                         }
                     })
                     put("required", buildJsonArray { tool.required.forEach { add(JsonPrimitive(it)) } })
