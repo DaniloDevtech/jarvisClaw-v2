@@ -121,22 +121,11 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlam
         accessibilityOn = AgentAccessibilityService.isRunning()
         onPauseOrDispose { }
     }
-    // The chat is laid out bottom-up with the newest message at index 0.
-    // New messages animate into view, while token streaming only snaps to the
-    // bottom; restarting an animated scroll on every token made the chat bounce.
-    LaunchedEffect(ui.messages.size, ui.busy) {
-        if (ui.messages.isNotEmpty()) {
-            if (ui.busy) {
-                listState.scrollToItem(0)
-            } else {
-                listState.animateScrollToItem(0)
-            }
-        }
-    }
-    LaunchedEffect(ui.messages.lastOrNull()?.content?.length, ui.busy) {
-        if (ui.busy && ui.messages.isNotEmpty()) {
-            listState.scrollToItem(0)
-        }
+    // Bottom-anchored chat: the newest message is index 0. New messages animate
+    // into view; growth of the last bubble is anchored by reverseLayout itself,
+    // so token streaming must not keep issuing scroll commands.
+    LaunchedEffect(ui.messages.size) {
+        if (ui.messages.isNotEmpty()) listState.animateScrollToItem(0)
     }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
