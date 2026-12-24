@@ -2,6 +2,7 @@ package com.farzanshibu.meowclaw.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
@@ -37,6 +38,8 @@ data class ChatMessage(
     val totalTokens: Int? = null,
     val tokensPerSecond: Double? = null,
     val taskDurationMs: Long? = null,
+    @Transient
+    val isStreaming: Boolean = false,
     val isProgress: Boolean = false,
 ) {
     val isUser: Boolean get() = role == "user"

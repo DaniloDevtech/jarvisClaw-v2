@@ -121,11 +121,21 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlam
         accessibilityOn = AgentAccessibilityService.isRunning()
         onPauseOrDispose { }
     }
-    // Bottom-anchored chat: the newest message is index 0. New messages animate
-    // into view; growth of the last bubble is anchored by reverseLayout itself,
-    // so token streaming must not keep issuing scroll commands.
-    LaunchedEffect(ui.messages.size) {
-        if (ui.messages.isNotEmpty()) listState.animateScrollToItem(0)
+    // New messages animate into view, but token streaming only snaps to the
+    // bottom. Restarting an animated scroll on every token made the chat bounce.
+    LaunchedEffect(ui.messages.size, ui.busy) {
+        if (ui.messages.isNotEmpty()) {
+            if (ui.busy) {
+                listState.scrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+            } else {
+                listState.animateScrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+            }
+        }
+    }
+    LaunchedEffect(ui.messages.lastOrNull()?.content?.length, ui.busy) {
+        if (ui.busy && ui.messages.isNotEmpty()) {
+            listState.scrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+        }
     }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -228,11 +238,10 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlam
                     } else {
                         LazyColumn(
                             state = listState,
-                            reverseLayout = true,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            itemsIndexed(ui.messages.asReversed()) { _, message -> MessageBubble(message) }
+                            itemsIndexed(ui.messages) { _, message -> MessageBubble(message) }
                         }
                     }
                 }

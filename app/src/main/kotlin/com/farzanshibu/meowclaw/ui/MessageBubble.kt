@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -45,20 +46,33 @@ fun MessageBubble(message: ChatMessage) {
         Modifier.fillMaxWidth().padding(vertical = 5.dp),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
+        // Streaming text is re-measured on every token. A fixed width and plain
+        // text keep that height growth monotonic; Markdown is applied at the end.
+        val bubbleWidth = if (!isUser && message.isStreaming) Modifier.width(330.dp) else Modifier.widthIn(max = 330.dp)
         Column(
-            Modifier.widthIn(max = 330.dp).padding(end = Brutal.Shadow, bottom = Brutal.Shadow)
+            bubbleWidth.padding(end = Brutal.Shadow, bottom = Brutal.Shadow)
                 .brutal(if (isUser) c.yellow else c.surface, c.ink, c.shadow, 14.dp)
                 .padding(horizontal = 14.dp, vertical = 11.dp),
         ) {
             if (isUser) {
                 Text(message.content, color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             } else {
-                SelectionContainer {
-                    Markdown(
-                        // Tool output is line-based; markdown would join single lines into one paragraph.
-                        if (message.actionResult != null) message.content.replace("\n", "  \n") else message.content,
-                        colors = markdownColor(text = c.ink),
-                    )
+                if (message.isStreaming) {
+                    SelectionContainer {
+                        Text(
+                            message.content,
+                            color = c.ink,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                } else {
+                    SelectionContainer {
+                        Markdown(
+                            // Tool output is line-based; markdown would join single lines into one paragraph.
+                            if (message.actionResult != null) message.content.replace("\n", "  \n") else message.content,
+                            colors = markdownColor(text = c.ink),
+                        )
+                    }
                 }
                 val result = message.actionResult
                 if (result != null || message.source != null) {

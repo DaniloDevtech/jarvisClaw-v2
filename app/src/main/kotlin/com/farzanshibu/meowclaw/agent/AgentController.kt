@@ -78,7 +78,7 @@ class AgentController(private val graph: AppGraph) {
         job = graph.scope.launch {
             persist()
             // Placeholder that streaming text fills in.
-            append(ChatMessage("assistant", ""))
+            append(ChatMessage("assistant", "", isStreaming = true))
             val placeholderIndex = state.value.messages.lastIndex
             var placeholderLive = true
             fun dropPlaceholder() {
