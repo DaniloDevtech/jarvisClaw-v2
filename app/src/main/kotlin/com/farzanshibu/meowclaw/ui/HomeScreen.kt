@@ -121,8 +121,21 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenHistory: () -> Unit, onOpenLlam
         accessibilityOn = AgentAccessibilityService.isRunning()
         onPauseOrDispose { }
     }
-    LaunchedEffect(ui.messages.size, ui.messages.lastOrNull()?.content?.length, ui.busy) {
-        if (ui.messages.isNotEmpty()) listState.animateScrollToItem(ui.messages.lastIndex)
+    // New messages animate into view, but token streaming only snaps to the
+    // bottom. Restarting an animated scroll on every token made the chat bounce.
+    LaunchedEffect(ui.messages.size, ui.busy) {
+        if (ui.messages.isNotEmpty()) {
+            if (ui.busy) {
+                listState.scrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+            } else {
+                listState.animateScrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+            }
+        }
+    }
+    LaunchedEffect(ui.messages.lastOrNull()?.content?.length, ui.busy) {
+        if (ui.busy && ui.messages.isNotEmpty()) {
+            listState.scrollToItem(ui.messages.lastIndex, Int.MAX_VALUE)
+        }
     }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
